@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0A0B0D">
+<title>BMW Race Dash</title>
+<meta name="claude:search" content="Cruscotto racing per iPhone in orizzontale che legge i dati della BMW da un adattatore OBD Bluetooth LE. Menù con dashboard Track, Temperature, Gomme e Prestazioni, con contagiri ad arco, luci di cambio marcia, turbo, temperature, G-meter e cronometri 0–100. Tema scuro con accento lime e modalità demo con dati simulati.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#C8FF2E;--bg:#0A0B0D;--tile:#14161A;--line:#1F2228;--muted:#9AA0A6;--text:#F2F4F5;--red:#FF3B30;--amber:#FFB020}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;color:var(--text);-webkit-user-select:none;user-select:none}
+#stage{position:absolute;left:50%;top:50%;width:844px;height:390px;transform-origin:center center;background:var(--bg)}
+.screen{position:absolute;inset:0;padding:16px 20px;display:none;flex-direction:column;gap:12px}
+.screen.on{display:flex}
+button{font-family:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:14px;height:44px;flex:none}
+.iconbtn{width:44px;height:44px;flex:none;border:none;border-radius:12px;background:var(--tile);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ttl{font-size:13px;font-weight:600;letter-spacing:.2em;color:var(--muted);flex:none}
+.tile{background:var(--tile);border-radius:10px;padding:8px 14px;display:flex;flex-direction:column;justify-content:center;border:2px solid transparent}
+.lbl{font-size:11px;letter-spacing:.12em;color:var(--muted)}
+.big{font-size:32px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.u{font-size:14px;font-weight:400;color:var(--muted)}
+.tile.alarm{border-color:var(--red);background:#2A1214}
+.tile.alarm .big{color:#FF6B63}
+.pill{display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:22px;background:var(--tile);font-size:13px;color:#C9CED3;border:none;cursor:pointer}
+.dot{width:8px;height:8px;border-radius:50%;background:#5A5F66}
+.muted{color:var(--muted)}
+/* menu */
+.cards{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;min-height:0}
+.card{background:var(--tile);border:2px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer}
+.card.def{border-color:var(--accent)}
+.card h3{margin:0;font-size:21px}
+.card p{margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+.card .go{margin-top:auto;font-size:13px;font-weight:600}
+.badge{font-size:10px;letter-spacing:.12em;color:#0A0B0D;background:var(--accent);border-radius:4px;padding:3px 6px;font-weight:700}
+/* track */
+.leds{flex:1;display:flex;gap:4px;height:12px}
+.leds i{flex:1;border-radius:2px;background:#26282C}
+.leds.flash i{background:var(--red)!important;animation:fl .16s steps(1) infinite}
+@keyframes fl{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.leds.flash i{animation:none}}
+.row{flex:1;display:flex;gap:16px;min-height:0}
+.col{width:190px;display:flex;flex-direction:column;gap:10px}
+.col .tile{flex:1}
+.center{flex:1;position:relative;display:flex;align-items:center;justify-content:center}
+.center .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+/* temps */
+.tgrid{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;min-height:0}
+.ttile{background:var(--tile);border-radius:12px;padding:14px;display:flex;gap:14px;border:2px solid transparent}
+.ttile.alarm{border-color:var(--red)}
+.bar{position:relative;width:22px;flex:none;border-radius:6px;overflow:hidden}
+.bar b{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--accent);transition:height .3s}
+.tv{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.small{font-size:12px;line-height:1.5;color:var(--muted)}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;font-size:13px;font-weight:600}
+.legend{display:flex;gap:22px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:2px}
+/* tyres */
+.tyre .big{font-size:40px}
+/* perf */
+.btn{height:48px;border:none;border-radius:12px;background:var(--accent);color:#0A0B0D;font-size:15px;font-weight:700;letter-spacing:.06em;cursor:pointer}
+.btn.sec{background:var(--tile);color:var(--text)}
+/* settings */
+.sgrid{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-content:start;min-height:0}
+.field{background:var(--tile);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}
+.field input{width:100%;background:#0A0B0D;border:1px solid #2A2E35;border-radius:8px;color:var(--text);font:600 17px 'Chakra Petch',sans-serif;padding:6px 8px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .btn{flex:1;font-size:13px;padding:0 10px}
+pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Menlo,monospace;color:#C9CED3;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
+#rotate{display:none;position:fixed;inset:0;background:#000;color:#fff;align-items:center;justify-content:center;text-align:center;font-size:20px;padding:30px;z-index:9}
+@media (orientation:portrait){#rotate{display:flex}}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#2A2E35;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;display:none;z-index:5;max-width:90%}
+</style>
+</head>
+<body>
+<div id="rotate">Ruota il telefono in orizzontale</div>
+<div id="stage">
+
+<!-- MENU -->
+<section class="screen on" id="s-menu">
+  <div class="top" style="justify-content:space-between">
+    <div>
+      <div class="lbl" style="letter-spacing:.2em">SCEGLI LA DASHBOARD</div>
+      <div style="font-size:24px;font-weight:700;line-height:1.2" id="carName">BMW</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="pill" id="connBtn"><span class="dot" id="connDot"></span><span id="connTxt">Tocca per collegare il vLinker</span></button>
+      <button class="iconbtn" data-go="settings" aria-label="Impostazioni"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+    </div>
+  </div>
+  <div class="cards">
+    <button class="card def" data-go="track">
+      <div style="display:flex;justify-content:space-between;width:100%"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 17a9 9 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.2"/></svg><span class="badge" style="align-self:flex-start">PREDEFINITA</span></div>
+      <h3>Track</h3><p>Giri e luci cambio marcia<br>Velocità<br>Turbo e temperature</p><span class="go" style="color:var(--accent)">Apri →</span>
+    </button>
+    <button class="card" data-go="temps">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14V4a2 2 0 1 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg>
+      <h3>Temperature</h3><p>Liquido raffreddamento<br>Aria aspirata ed esterna<br>Olio (se disponibile)</p><span class="go">Apri →</span>
+    </button>
+    <button class="card" data-go="tyres">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>
+      <h3>Gomme</h3><p>Pressione e temperatura<br>delle 4 ruote<br><span style="color:var(--amber)">In arrivo nella V2</span></p><span class="go">Apri →</span>
+    </button>
+    <button class="card" data-go="perf">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
+      <h3>Prestazioni</h3><p>Turbo con picco<br>Accelerazioni G<br>Tempi 0–100 e 80–120</p><span class="go">Apri →</span>
+    </button>
+  </div>
+</section>
+
+<!-- TRACK -->
+<section class="screen" id="s-track">
+  <div class="top">
+    <button class="iconbtn" data-go="menu" aria-label="Menù"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl">TRACK</div>
+    <div class="leds" id="leds"></div>
+  </div>
+  <div class="row">
+    <div class="col">
+      <div class="tile" id="t-boost"><div class="lbl">TURBO</div><div class="big"><span data-v="boost">—</span> <span class="u">bar</span></div></div>
+      <div class="tile" id="t-slot2"><div class="lbl" id="slot2lbl">OLIO</div><div class="big"><span id="slot2v">—</span> <span class="u" id="slot2u">°C</span></div></div>
+      <div class="tile" id="t-coolant"><div class="lbl">ACQUA</div><div class="big"><span data-v="coolant">—</span> <span class="u">°C</span></div></div>
+    </div>
+    <div class="center">
+      <svg viewBox="0 0 300 300" width="290" height="290" aria-hidden="true">
+        <circle cx="150" cy="150" r="120" fill="none" stroke="#1C1F24" stroke-width="22" stroke-dasharray="565.5 754" transform="rotate(135 150 150)"/>
+        <circle id="arc" cx="150" cy="150" r="120" fill="none" stroke="var(--accent)" stroke-width="22" stroke-dasharray="0 754" transform="rotate(135 150 150)"/>
+        <circle id="arcRed" cx="150" cy="150" r="120" fill="none" stroke="#FF3B30" stroke-width="22" stroke-dasharray="40 754" stroke-dashoffset="-525" transform="rotate(135 150 150)" opacity=".85"/>
+      </svg>
+      <div class="ov">
+        <div class="lbl" style="font-size:12px;letter-spacing:.2em">GIRI / MIN</div>
+        <div style="font-size:68px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums" data-v="rpm">—</div>
+        <div style="margin-top:10px;font-size:26px;font-weight:600"><span data-v="speed">—</span> <span class="u" style="font-size:13px">km/h</span></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="tile" id="t-iat"><div class="lbl">ARIA ASPIRATA</div><div class="big"><span data-v="iat">—</span> <span class="u">°C</span></div></div>
+      <div class="tile"><div class="lbl">FARFALLA</div><div class="big"><span data-v="throttle">—</span> <span class="u">%</span></div></div>
+      <div class="tile" id="t-volt"><div class="lbl">BATTERIA</div><div class="big"><span data-v="volt">—</span> <span class="u">V</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- TEMPS -->
+<section class="screen" id="s-temps">
+  <div class="top">
+    <button class="iconbtn" data-go="menu" aria-label="Menù"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl">TEMPERATURE</div>
+    <div class="status" id="warm"><span class="dot" id="warmDot"></span><span id="warmTxt">IN ATTESA DATI</span></div>
+  </div>
+  <div class="tgrid">
+    <div class="ttile" id="tt-oil"><div class="bar" style="background:linear-gradient(to top,#17324A 0%,#17324A 36%,#1C1F24 36%,#1C1F24 82%,#4A1C1E 82%)"><b id="b-oil"></b></div>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="lbl">OLIO MOTORE</div><div class="tv"><span data-v="oil">—</span><span class="u" style="font-size:16px"> °C</span></div>
+      <div class="small" style="margin-top:auto" id="oilNote">Max sessione <span style="color:#F2F4F5" data-max="oil">—</span><br>Allarme oltre <span style="color:#FF6B63" data-set="oilAlarm"></span></div></div></div>
+    <div class="ttile" id="tt-coolant"><div class="bar" style="background:linear-gradient(to top,#17324A 0%,#17324A 33%,#1C1F24 33%,#1C1F24 83%,#4A1C1E 83%)"><b id="b-coolant"></b></div>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="lbl">LIQUIDO RAFFR.</div><div class="tv"><span data-v="coolant">—</span><span class="u" style="font-size:16px"> °C</span></div>
+      <div class="small" style="margin-top:auto">Max sessione <span style="color:#F2F4F5" data-max="coolant">—</span><br>Allarme oltre <span style="color:#FF6B63" data-set="coolantAlarm"></span></div></div></div>
+    <div class="ttile" id="tt-gear"><div class="bar" style="background:linear-gradient(to top,#17324A 0%,#17324A 33%,#1C1F24 33%,#1C1F24 83%,#4A1C1E 83%)"><b id="b-gear"></b></div>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="lbl">OLIO CAMBIO</div><div class="tv">—<span class="u" style="font-size:16px"> °C</span></div>
+      <div class="small" style="margin-top:auto">Richiede i dati<br>specifici BMW: <span style="color:var(--amber)">V2</span></div></div></div>
+    <div class="ttile" id="tt-iat"><div class="bar" style="background:linear-gradient(to top,#1C1F24 0%,#1C1F24 81%,#4A1C1E 81%)"><b id="b-iat"></b></div>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="lbl">ARIA ASPIRATA</div><div class="tv"><span data-v="iat">—</span><span class="u" style="font-size:16px"> °C</span></div>
+      <div class="small" style="margin-top:auto">Esterna <span style="color:#F2F4F5"><span data-v="ambient">—</span> °C</span><br>Allarme oltre <span style="color:#FF6B63" data-set="iatAlarm"></span></div></div></div>
+  </div>
+  <div class="legend"><span><i style="background:#2E5F8A"></i>Freddo: non spingere</span><span><i style="background:var(--accent)"></i>Valore attuale</span><span><i style="background:#B5383F"></i>Zona di allarme</span></div>
+</section>
+
+<!-- TYRES -->
+<section class="screen" id="s-tyres">
+  <div class="top">
+    <button class="iconbtn" data-go="menu" aria-label="Menù"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl">GOMME</div>
+    <div style="margin-left:auto;font-size:13px;color:var(--muted)">Pressione di riferimento <span style="color:#F2F4F5">ant. <span data-set="tyreF"></span> · post. <span data-set="tyreR"></span> bar</span></div>
+  </div>
+  <div class="row">
+    <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+      <div class="tile tyre" style="flex:1"><div class="lbl">ANTERIORE SX</div><div class="big">— <span class="u">bar</span></div></div>
+      <div class="tile tyre" style="flex:1"><div class="lbl">POSTERIORE SX</div><div class="big">— <span class="u">bar</span></div></div>
+    </div>
+    <div style="width:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center">
+      <svg viewBox="0 0 120 240" width="80" height="160" aria-hidden="true"><rect x="14" y="34" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="90" y="34" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="14" y="166" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="90" y="166" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="24" y="8" width="72" height="224" rx="30" fill="#1C1F24" stroke="#4A4F57" stroke-width="2"/></svg>
+      <div style="font-size:15px;font-weight:600;color:var(--amber)">In arrivo nella V2</div>
+      <div class="small">Pressione e temperatura arrivano dal modulo pneumatici BMW, che va letto con richieste specifiche.</div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+      <div class="tile tyre" style="flex:1"><div class="lbl">ANTERIORE DX</div><div class="big">— <span class="u">bar</span></div></div>
+      <div class="tile tyre" style="flex:1"><div class="lbl">POSTERIORE DX</div><div class="big">— <span class="u">bar</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- PERF -->
+<section class="screen" id="s-perf">
+  <div class="top">
+    <button class="iconbtn" data-go="menu" aria-label="Menù"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl">PRESTAZIONI</div>
+    <div style="margin-left:auto;font-size:13px;color:var(--muted)">Velocità <span style="color:#F2F4F5;font-weight:600"><span data-v="speed">—</span> km/h</span> · Giri <span style="color:#F2F4F5;font-weight:600" data-v="rpm">—</span></div>
+  </div>
+  <div class="row">
+    <div style="flex:1;min-width:0;background:var(--tile);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><div class="lbl">PRESSIONE TURBO</div><div class="small">Picco <span style="color:#F2F4F5;font-weight:600"><span data-max="boost">—</span> bar</span></div></div>
+      <div style="font-size:60px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums"><span data-v="boost">—</span><span class="u" style="font-size:18px"> bar</span></div>
+      <div style="position:relative;height:18px;border-radius:5px;background:#1C1F24">
+        <div id="bFill" style="position:absolute;left:40%;top:0;bottom:0;width:0;background:var(--accent)"></div>
+        <div style="position:absolute;left:40%;top:-4px;bottom:-4px;width:2px;background:#9AA0A6"></div>
+        <div id="bPeak" style="position:absolute;left:40%;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:#FF3B30"></div>
+      </div>
+      <div style="position:relative;height:14px;font-size:11px;color:var(--muted)"><span style="position:absolute;left:0">−1.0</span><span style="position:absolute;left:40%;transform:translateX(-50%)">0</span><span style="position:absolute;right:0">+1.5</span></div>
+      <svg viewBox="0 0 300 60" preserveAspectRatio="none" style="width:100%;flex:1;min-height:40px" aria-hidden="true">
+        <line x1="0" y1="36" x2="300" y2="36" stroke="#2A2E35" stroke-width="1" stroke-dasharray="3 4"/>
+        <polyline id="spark" points="" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div class="small" style="font-size:11px">Ultimi 30 secondi</div>
+    </div>
+    <div style="width:210px;background:var(--tile);border-radius:12px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px">
+      <div class="lbl" style="align-self:flex-start;display:flex;justify-content:space-between;width:100%"><span>ACCELERAZIONE G</span><button id="calBtn" style="background:none;border:none;color:var(--accent);font-size:11px;letter-spacing:.1em;padding:0;cursor:pointer">CALIBRA</button></div>
+      <svg viewBox="0 0 200 200" width="170" height="170" aria-hidden="true">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#2A2E35" stroke-width="1.5"/><circle cx="100" cy="100" r="44" fill="none" stroke="#2A2E35" stroke-width="1.5"/>
+        <line x1="12" y1="100" x2="188" y2="100" stroke="#2A2E35" stroke-width="1.5"/><line x1="100" y1="12" x2="100" y2="188" stroke="#2A2E35" stroke-width="1.5"/>
+        <polyline id="gTrail" points="" fill="none" stroke="var(--accent)" stroke-width="2" opacity=".35"/>
+        <circle id="gDot" cx="100" cy="100" r="9" fill="var(--accent)"/>
+        <text x="146" y="96" font-size="11" fill="#9AA0A6">0.5</text><text x="188" y="96" font-size="11" fill="#9AA0A6" text-anchor="end">1g</text>
+      </svg>
+      <div class="small" style="font-size:13px">Laterale <span style="color:#F2F4F5;font-weight:600" id="gLat">—</span> · Max <span style="color:#F2F4F5;font-weight:600" id="gMax">—</span></div>
+    </div>
+    <div style="width:190px;display:flex;flex-direction:column;gap:10px">
+      <div class="tile" style="flex:1;border-radius:12px"><div class="lbl">0–100 KM/H</div><div class="big"><span id="z100">—</span><span class="u"> s</span></div><div class="small">Migliore <span id="z100b">—</span></div></div>
+      <div class="tile" style="flex:1;border-radius:12px"><div class="lbl">80–120 KM/H</div><div class="big"><span id="m80">—</span><span class="u"> s</span></div><div class="small">Migliore <span id="m80b">—</span></div></div>
+      <button class="btn" id="timerBtn">AVVIA MISURA</button>
+    </div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="screen" id="s-settings">
+  <div class="top">
+    <button class="iconbtn" data-go="menu" aria-label="Menù"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl">IMPOSTAZIONI</div>
+    <div style="margin-left:auto" class="small">Si salvano da sole su questo telefono</div>
+  </div>
+  <div class="sgrid" id="sgrid"></div>
+  <div class="acts">
+    <button class="btn sec" id="demoBtn">MODALITÀ DEMO</button>
+    <button class="btn sec" id="resetMaxBtn">AZZERA MASSIMI</button>
+    <button class="btn sec" data-go="log">REGISTRO OBD</button>
+    <button class="btn sec" id="defaultsBtn">VALORI PREDEFINITI</button>
+  </div>
+</section>
+
+<!-- LOG -->
+<section class="screen" id="s-log">
+  <div class="top">
+    <button class="iconbtn" data-go="settings" aria-label="Indietro"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl">REGISTRO OBD</div>
+    <div style="margin-left:auto;display:flex;gap:10px"><button class="pill" id="copyLog">Copia</button><button class="pill" id="clearLog">Svuota</button></div>
+  </div>
+  <pre id="log"></pre>
+</section>
+
+<div id="toast"></div>
+</div>
+
+<script>
+'use strict';
+/* ---------- impostazioni ---------- */
+const DEFAULTS={carName:'BMW 320i · B48',ledStart:4000,shiftRpm:6000,rpmMax:7000,redline:6500,oilAlarm:130,coolantAlarm:115,iatAlarm:55,voltLow:12.0,tyreF:2.4,tyreR:2.7};
+const FIELDS=[['carName','Nome auto','text'],['ledStart','Luci: accensione a (giri)'],['shiftRpm','Luci: cambia marcia a (giri)'],['rpmMax','Fondo scala giri'],['redline','Zona rossa da (giri)'],['oilAlarm','Allarme olio (°C)'],['coolantAlarm','Allarme acqua (°C)'],['iatAlarm','Allarme aria aspirata (°C)'],['voltLow','Allarme batteria sotto (V)'],['tyreF','Gomme ant. riferimento (bar)'],['tyreR','Gomme post. riferimento (bar)']];
+function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+let S=Object.assign({},DEFAULTS,load('rd.settings',{}));
+let best=load('rd.best',{z100:null,m80:null});
+
+/* ---------- dati ---------- */
+const D={rpm:null,speed:null,boost:null,map:null,baro:101,coolant:null,iat:null,throttle:null,load:null,volt:null,ambient:null,oil:null};
+const MAX={};
+const sup=new Set();          // PID supportati
+let mode='off';               // off | connecting | live | demo
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+
+/* ---------- registro ---------- */
+const LOG=[];
+function log(s){LOG.push(new Date().toLocaleTimeString('it-IT')+'  '+s);if(LOG.length>400)LOG.shift();if(cur==='log')$('#log').textContent=LOG.join('\n')}
+function toast(s,ms=3000){const t=$('#toast');t.textContent=s;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
+
+/* ---------- navigazione e scala ---------- */
+let cur='menu';
+function go(id){cur=id;$$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));if(id==='log')$('#log').textContent=LOG.join('\n');if(id==='settings')buildSettings()}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
+function fit(){const sc=Math.min(innerWidth/844,innerHeight/390);$('#stage').style.transform=`translate(-50%,-50%) scale(${sc})`}
+addEventListener('resize',fit);fit();
+
+/* ---------- LED ---------- */
+const leds=$('#leds');for(let i=0;i<15;i++)leds.appendChild(document.createElement('i'));
+const LEDC=i=>i<6?'#2BD96B':i<10?'#FFC21A':'#FF3B30';
+
+/* ---------- ELM327 su Bluetooth LE ---------- */
+const SERVICES=[0xfff0,0xffe0,0x18f0,0xffb0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae30-0000-1000-8000-00805f9b34fb'];
+const ELM={dev:null,rx:null,tx:null,buf:'',pending:null,queue:Promise.resolve(),useCount:true};
+const dec=new TextDecoder(),enc=new TextEncoder();
+function onData(ev){ELM.buf+=dec.decode(ev.target.value);if(ELM.pending&&ELM.buf.includes('>')){const i=ELM.buf.indexOf('>');const out=ELM.buf.slice(0,i);ELM.buf=ELM.buf.slice(i+1);const p=ELM.pending;ELM.pending=null;clearTimeout(p.t);p.res(out)}}
+function send(cmd,timeout=1500){
+  const job=ELM.queue.then(()=>new Promise(async(res)=>{
+    if(!ELM.tx){res(null);return}
+    ELM.buf='';
+    const t=setTimeout(()=>{ELM.pending=null;log('! timeout '+cmd);res(null)},timeout);
+    ELM.pending={res:r=>{const c=r.replace(/\r|\n/g,' ').replace(/\s+/g,' ').trim();log('> '+cmd+'   < '+c);res(c)},t};
+    try{const data=enc.encode(cmd+'\r');
+      for(let i=0;i<data.length;i+=20){const ch=data.slice(i,i+20);
+        if(ELM.tx.properties.writeWithoutResponse&&ELM.tx.writeValueWithoutResponse)await ELM.tx.writeValueWithoutResponse(ch);else await ELM.tx.writeValue(ch)}
+    }catch(e){clearTimeout(t);ELM.pending=null;log('! errore scrittura '+e.message);res(null)}
+  }));
+  ELM.queue=job.catch(()=>{});return job;
+}
+async function pickDevice(){
+  const opt={optionalServices:SERVICES};
+  try{return await navigator.bluetooth.requestDevice(Object.assign({filters:[{namePrefix:'vLinker'},{namePrefix:'IOS-Vlink'},{namePrefix:'VLINK'},{namePrefix:'OBD'},{services:[0xfff0]},{services:[0xffe0]}]},opt))}
+  catch(e){if(e.name==='NotFoundError'&&!/cancel/i.test(e.message)){return await navigator.bluetooth.requestDevice(Object.assign({acceptAllDevices:true},opt))}throw e}
+}
+async function connect(){
+  if(!navigator.bluetooth){toast('Qui il Bluetooth non è disponibile: apri la pagina in Bluefy. Per vederla girare usa Impostazioni › Modalità demo.',6000);return}
+  try{
+    setMode('connecting');
+    if(!ELM.dev){ELM.dev=await pickDevice();ELM.dev.addEventListener('gattserverdisconnected',onDisc)}
+    log('Dispositivo: '+(ELM.dev.name||'senza nome'));
+    const srv=await ELM.dev.gatt.connect();
+    const services=await srv.getPrimaryServices();
+    let rx=null,tx=null;
+    for(const s of services){let chars=[];try{chars=await s.getCharacteristics()}catch(e){continue}
+      const n=chars.find(c=>c.properties.notify||c.properties.indicate),w=chars.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+      log('Servizio '+s.uuid+': '+chars.map(c=>c.uuid.slice(4,8)+'['+(c.properties.notify?'N':'')+(c.properties.write?'W':'')+(c.properties.writeWithoutResponse?'w':'')+']').join(' '));
+      if(n&&w&&!rx){rx=n;tx=w}}
+    if(!rx)throw new Error('canale seriale non trovato (vedi registro)');
+    ELM.rx=rx;ELM.tx=tx;rx.addEventListener('characteristicvaluechanged',onData);await rx.startNotifications();
+    await initElm();
+    setMode('live');wake();motionPerm();poll();
+  }catch(e){log('! '+e.message);if(!/cancel/i.test(e.message+e.name))toast('Collegamento non riuscito: '+e.message,5000);setMode('off')}
+}
+function onDisc(){log('Adattatore scollegato');if(mode==='live'){setMode('connecting');toast('Collegamento perso, riprovo…');setTimeout(()=>{if(mode==='connecting')connect()},1500)}}
+function disconnect(){mode='off';try{ELM.dev&&ELM.dev.gatt.connected&&ELM.dev.gatt.disconnect()}catch(e){}ELM.tx=null;setMode('off')}
+async function initElm(){
+  await send('ATZ',3000);await sleep(300);
+  for(const c of ['ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0'])await send(c);
+  let r=await send('0100',8000);
+  if(!r||!r.includes('4100')){r=await send('0100',8000)}
+  if(!r||!r.includes('4100'))throw new Error('l\'auto non risponde: accendi il quadro o il motore');
+  addSup('00',r);addSup('20',await send('0120',2000));addSup('40',await send('0140',2000));
+  const t=await send('010C1');if(!t||t.includes('?')||!t.includes('410C')){ELM.useCount=false;log('Uso richieste senza numero di risposte')}
+  log('PID supportati: '+[...sup].sort().join(' '));
+  const proto=await send('ATDPN');log('Protocollo: '+proto);
+}
+function addSup(base,r){if(!r)return;const s=r.replace(/\s/g,'');const i=s.indexOf('41'+base);if(i<0)return;const hex=s.substr(i+4,8);if(hex.length<8)return;const bits=parseInt(hex,16);for(let b=0;b<32;b++)if(bits&(1<<(31-b)))sup.add((parseInt(base,16)+b+1).toString(16).toUpperCase().padStart(2,'0'))}
+function bytes(r,pid){if(!r)return null;const s=r.replace(/\s/g,'').toUpperCase();const i=s.indexOf('41'+pid);if(i<0)return null;const h=s.slice(i+4);const out=[];for(let k=0;k+1<h.length&&out.length<4;k+=2){const v=parseInt(h.substr(k,2),16);if(isNaN(v))break;out.push(v)}return out.length?out:null}
+const PIDS={
+  '0C':b=>{D.rpm=Math.round((b[0]*256+b[1])/4)},
+  '0D':b=>{onSpeed(b[0])},
+  '0B':b=>{D.map=b[0];D.boost=(D.map-D.baro)/100},
+  '05':b=>{D.coolant=b[0]-40},
+  '0F':b=>{D.iat=b[0]-40},
+  '11':b=>{D.throttle=Math.round(b[0]*100/255)},
+  '04':b=>{D.load=Math.round(b[0]*100/255)},
+  '33':b=>{D.baro=b[0]},
+  '46':b=>{D.ambient=b[0]-40},
+  '5C':b=>{D.oil=b[0]-40}
+};
+async function q(pid){if(sup.size&&!sup.has(pid))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000);const b=bytes(r,pid);if(b)PIDS[pid](b)}
+async function poll(){
+  let n=0;const slow=['05','0F','5C','46','33','04'];let si=0;
+  while(mode==='live'){
+    await q('0C');await q('0D');await q('0B');
+    if(n%3===0)await q('11');
+    if(n%8===0){await q(slow[si%slow.length]);si++}
+    if(n%40===0){const v=await send('ATRV',800);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
+    n++;
+  }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- velocità e tempi ---------- */
+let lastSpd=null;const T={z:'idle',m:'idle',zs:0,ms:0};
+function onSpeed(v){
+  const now=performance.now();D.speed=v;
+  if(lastSpd){const [v0,t0]=lastSpd;
+    // 0-100
+    if(T.z==='armed'&&v0===0&&v>0){T.z='run';T.zs=t0}
+    else if(T.z==='run'){if(v>=100){const tf=t0+(100-v0)/(v-v0)*(now-t0);finish('z100',(tf-T.zs)/1000);T.z='idle'}else if(v===0)T.z='armed';else if(v<v0-5)T.z='armed'}
+    // 80-120
+    if(T.m==='armed'&&v0<80&&v>=80){T.m='run';T.ms=t0+(80-v0)/(v-v0)*(now-t0)}
+    else if(T.m==='run'){if(v>=120){const tf=t0+(120-v0)/(v-v0)*(now-t0);finish('m80',(tf-T.ms)/1000);T.m='idle'}else if(v<75)T.m='armed'}
+  }
+  lastSpd=[v,now];
+}
+function finish(k,s){s=Math.round(s*10)/10;$('#'+k).textContent=s.toFixed(1);if(!best[k]||s<best[k]){best[k]=s;save('rd.best',best);toast('Nuovo record '+(k==='z100'?'0–100':'80–120')+': '+s.toFixed(1)+' s')}}
+$('#timerBtn').addEventListener('click',()=>{
+  if(T.z!=='idle'||T.m!=='idle'){T.z='idle';T.m='idle';return}
+  T.m='armed';T.z=(D.speed===0||D.speed===null)?'armed':'idle';
+  if(T.z==='idle')toast('0–100 si misura partendo da fermo. 80–120 è pronto.');
+});
+
+/* ---------- accelerometro ---------- */
+let g0=null,calib=[],gl=0,gx=0,gMax=0;const trail=[];
+function motionPerm(){try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)DeviceMotionEvent.requestPermission().catch(()=>{})}catch(e){}}
+addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a||a.x===null)return;const v=[a.x,a.y,a.z];
+  if(!g0){calib.push(v);if(calib.length>=60){g0=[0,1,2].map(i=>calib.reduce((s,c)=>s+c[i],0)/calib.length);calib=[]}return}
+  const gn=norm(g0);let f=[0,0,-1];const d=dot(f,gn);f=norm(f.map((x,i)=>x-gn[i]*d));const l=cross(f,gn);
+  const lin=v.map((x,i)=>x-g0[i]);const lon=dot(lin,f)/9.81,lat=dot(lin,l)/9.81;
+  gl=gl*0.8+lat*0.2;gx=gx*0.8+lon*0.2;const m=Math.hypot(gl,gx);if(m>gMax&&m<2.5)gMax=m});
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],norm=a=>{const m=Math.hypot(...a)||1;return a.map(x=>x/m)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+$('#calBtn').addEventListener('click',()=>{motionPerm();g0=null;calib=[];gMax=0;toast('Calibrazione: tieni il telefono fermo nel supporto per un secondo')});
+
+/* ---------- modalità demo ---------- */
+let demoT=0,demoTimer=null;
+function demoStep(){demoT+=0.1;const ph=demoT%24;let thr=ph<9?95:ph<12?0:ph<20?60:5;
+  const sp=D.speed??0;const tgt=thr>50?Math.min(200,sp+ (thr/100)*3.2):Math.max(30,sp-2.5);const v=Math.round(sp+(tgt-sp)*0.5);
+  const gearR=[0,140,85,60,46,37,31,26,22];let gear=1;while(gear<8&&v>[0,45,75,105,135,165,195,225][gear])gear++;
+  D.rpm=Math.max(800,Math.min(6900,Math.round(v*gearR[gear]+(thr>50?600:0))));onSpeed(v);
+  D.throttle=thr;D.load=thr;D.boost=thr>50?Math.min(1.12,(D.rpm-1500)/3000):-0.6;D.map=D.boost*100+101;
+  D.coolant=Math.min(92,(D.coolant??20)+0.08);D.oil=Math.min(108,(D.oil??18)+0.05);D.iat=31;D.ambient=8;D.volt=14.2;
+  gl=Math.sin(demoT*0.8)*0.7;gx=thr>50?0.3:-0.4;gMax=Math.max(gMax,Math.hypot(gl,gx));
+}
+function startDemo(){if(mode==='live')disconnect();setMode('demo');['5C','46','0F','05','11','04'].forEach(p=>sup.add(p));demoTimer=setInterval(demoStep,100)}
+function stopDemo(){clearInterval(demoTimer);demoTimer=null;Object.keys(D).forEach(k=>D[k]=null);D.baro=101;sup.clear();setMode('off')}
+$('#demoBtn').addEventListener('click',()=>{if(mode==='demo')stopDemo();else{startDemo();go('track')}});
+
+/* ---------- stato collegamento ---------- */
+function setMode(m){mode=m;const t={off:['Tocca per collegare il vLinker','#5A5F66'],connecting:['Collegamento in corso…','#FFC21A'],live:['vLinker collegato · tocca per scollegare','#2BD96B'],demo:['Modalità demo · tocca per uscire','#2EC5FF']}[m];
+  $('#connTxt').textContent=t[0];$('#connDot').style.background=t[1];$('#demoBtn').textContent=m==='demo'?'ESCI DALLA DEMO':'MODALITÀ DEMO'}
+$('#connBtn').addEventListener('click',()=>{if(mode==='demo')stopDemo();else if(mode==='live')disconnect();else if(mode==='off')connect()});
+
+/* ---------- schermo sempre acceso ---------- */
+let lock=null;async function wake(){try{if('wakeLock' in navigator)lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(mode==='live'||mode==='demo'))wake()});
+
+/* ---------- impostazioni UI ---------- */
+function buildSettings(){const g=$('#sgrid');g.innerHTML='';FIELDS.forEach(([k,l,t])=>{const f=document.createElement('label');f.className='field';f.innerHTML='<span class="lbl"></span><input>';f.firstChild.textContent=l;const i=f.lastChild;i.type=t||'number';i.inputMode=t?'text':'decimal';i.step='any';i.value=S[k];
+  i.addEventListener('change',()=>{S[k]=t?i.value:(parseFloat(i.value.replace(',','.'))||DEFAULTS[k]);save('rd.settings',S);applySettings()});g.appendChild(f)})}
+function applySettings(){$('#carName').textContent=S.carName;$$('[data-set]').forEach(e=>{const v=S[e.dataset.set];e.textContent=typeof v==='number'&&v%1?v.toFixed(1):v});
+  const red=565.5*Math.max(0,1-S.redline/S.rpmMax);$('#arcRed').setAttribute('stroke-dasharray',red.toFixed(1)+' 754');$('#arcRed').setAttribute('stroke-dashoffset',(-(565.5-red)).toFixed(1))}
+$('#defaultsBtn').addEventListener('click',()=>{S=Object.assign({},DEFAULTS);save('rd.settings',S);applySettings();buildSettings()});
+$('#resetMaxBtn').addEventListener('click',()=>{Object.keys(MAX).forEach(k=>delete MAX[k]);gMax=0;best={z100:null,m80:null};save('rd.best',best);toast('Massimi e record azzerati')});
+$('#copyLog').addEventListener('click',()=>{try{navigator.clipboard.writeText(LOG.join('\n'));toast('Registro copiato')}catch(e){}});
+$('#clearLog').addEventListener('click',()=>{LOG.length=0;$('#log').textContent=''});
+applySettings();
+
+/* ---------- disegno ---------- */
+const FMT={boost:v=>v.toFixed(2),volt:v=>v.toFixed(1)};
+const fmt=(k,v)=>v===null||v===undefined||isNaN(v)?'—':FMT[k]?FMT[k](v):String(Math.round(v));
+const hist=[];let lastHist=0;
+function frame(ts){
+  for(const k of ['boost','oil','coolant','iat','rpm','speed'])if(D[k]!==null&&(MAX[k]===undefined||D[k]>MAX[k]))MAX[k]=D[k];
+  $$('[data-v]').forEach(e=>{const t=fmt(e.dataset.v,D[e.dataset.v]);if(e.textContent!==t)e.textContent=t});
+  $$('[data-max]').forEach(e=>{const t=fmt(e.dataset.max,MAX[e.dataset.max]);if(e.textContent!==t)e.textContent=t});
+  if(cur==='track'){
+    const r=D.rpm||0;$('#arc').setAttribute('stroke-dasharray',(565.5*Math.min(1,r/S.rpmMax)).toFixed(1)+' 754');
+    const n=Math.max(0,Math.min(15,Math.ceil((r-S.ledStart)/(S.shiftRpm-S.ledStart)*15)));
+    leds.classList.toggle('flash',r>=S.shiftRpm);leds.querySelectorAll('i').forEach((el,i)=>el.style.background=i<n?LEDC(i):'#26282C');
+    const hasOil=D.oil!==null||sup.has('5C');
+    $('#slot2lbl').textContent=hasOil?'OLIO':'CARICO MOTORE';$('#slot2u').textContent=hasOil?'°C':'%';$('#slot2v').textContent=fmt('x',hasOil?D.oil:D.load);
+    $('#t-slot2').classList.toggle('alarm',hasOil&&D.oil>S.oilAlarm);
+    $('#t-coolant').classList.toggle('alarm',D.coolant>S.coolantAlarm);$('#t-iat').classList.toggle('alarm',D.iat>S.iatAlarm);
+    $('#t-volt').classList.toggle('alarm',D.volt!==null&&D.volt<S.voltLow);
+  }
+  if(cur==='temps'){
+    const bar=(id,v,lo,hi)=>{$('#b-'+id).style.height=v===null?'0':Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100))+'%'};
+    bar('oil',D.oil,40,150);bar('coolant',D.coolant,40,130);bar('iat',D.iat,-10,70);
+    $('#tt-oil').classList.toggle('alarm',D.oil>S.oilAlarm);$('#tt-coolant').classList.toggle('alarm',D.coolant>S.coolantAlarm);$('#tt-iat').classList.toggle('alarm',D.iat>S.iatAlarm);
+    if(!sup.has('5C')&&D.oil===null&&mode==='live')$('#oilNote').innerHTML='Questa centralina non lo dà<br>con l\'OBD standard: <span style="color:var(--amber)">V2</span>';
+    const useOil=D.oil!==null,v=useOil?D.oil:D.coolant;let st;
+    if(v===null)st=['IN ATTESA DATI','#5A5F66','rgba(255,255,255,.06)','#9AA0A6'];
+    else if(useOil?v<70:v<60)st=['MOTORE FREDDO · NON SPINGERE','#2E7BD9','rgba(46,123,217,.16)','#7DB3F5'];
+    else if(useOil?v<90:v<85)st=['IN RISCALDAMENTO','#FFC21A','rgba(255,194,26,.14)','#FFD666'];
+    else st=['MOTORE IN TEMPERATURA'+(useOil?'':' (stima da acqua)'),'#2BD96B','rgba(43,217,107,.14)','#5BE38D'];
+    $('#warmTxt').textContent=st[0];$('#warmDot').style.background=st[1];$('#warm').style.background=st[2];$('#warm').style.color=st[3];
+  }
+  if(ts-lastHist>200){lastHist=ts;if(D.boost!==null){hist.push(D.boost);if(hist.length>150)hist.shift()}
+    trail.push([100+Math.max(-1,Math.min(1,gl))*88,100-Math.max(-1,Math.min(1,gx))*88]);if(trail.length>20)trail.shift()}
+  if(cur==='perf'){
+    const b=D.boost;if(b!==null){const p=v=>40+Math.max(-1,Math.min(1.5,v))/2.5*100;const x=p(b);$('#bFill').style.left=Math.min(x,40)+'%';$('#bFill').style.width=Math.abs(x-40)+'%';
+      if(MAX.boost!==undefined)$('#bPeak').style.left=p(MAX.boost)+'%'}
+    $('#spark').setAttribute('points',hist.map((v,i)=>(i*2).toFixed(0)+','+(60-(Math.max(-1,Math.min(1.5,v))+1)/2.5*60).toFixed(1)).join(' '));
+    $('#gDot').setAttribute('cx',trail.length?trail[trail.length-1][0]:100);$('#gDot').setAttribute('cy',trail.length?trail[trail.length-1][1]:100);
+    $('#gTrail').setAttribute('points',trail.map(p=>p.join(',')).join(' '));
+    $('#gLat').textContent=g0||mode==='demo'?Math.abs(gl).toFixed(2):'—';$('#gMax').textContent=gMax?gMax.toFixed(2):'—';
+    $('#z100b').textContent=best.z100?best.z100.toFixed(1)+' s':'—';$('#m80b').textContent=best.m80?best.m80.toFixed(1)+' s':'—';
+    $('#timerBtn').textContent=(T.z==='run'||T.m==='run')?'MISURA IN CORSO…':(T.z==='armed'||T.m==='armed')?'PRONTO · TOCCA PER ANNULLARE':'AVVIA MISURA';
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if(new URLSearchParams(location.search).has('demo'))startDemo();
+</script>
+</body>
+</html>
