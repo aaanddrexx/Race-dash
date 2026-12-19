@@ -76,6 +76,10 @@ button{font-family:inherit;color:inherit}
 pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Menlo,monospace;color:#C9CED3;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
 #rotate{display:none;position:fixed;inset:0;background:#000;color:#fff;align-items:center;justify-content:center;text-align:center;font-size:20px;padding:30px;z-index:9}
 @media (orientation:portrait){#rotate{display:flex}}
+select,.bin{width:100%;min-width:0;background:#0A0B0D;border:1px solid #2A2E35;border-radius:8px;color:var(--text);font:600 15px 'Chakra Petch',sans-serif;padding:0 8px;height:40px}
+.bbtn{height:40px;border:none;border-radius:10px;background:var(--tile);color:var(--text);font:700 13px 'Chakra Petch',sans-serif;letter-spacing:.04em;cursor:pointer;padding:0 10px}
+.bbtn.acc{background:var(--accent);color:#0A0B0D}
+textarea#bOut{flex:1;width:100%;resize:none;background:#050607;border:none;border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Menlo,monospace;color:#C9CED3;-webkit-user-select:text;user-select:text}
 #toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#2A2E35;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;display:none;z-index:5;max-width:90%}
 </style>
 </head>
@@ -187,7 +191,7 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
     <div style="width:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center">
       <svg viewBox="0 0 120 240" width="80" height="160" aria-hidden="true"><rect x="14" y="34" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="90" y="34" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="14" y="166" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="90" y="166" width="16" height="40" rx="4" fill="#3A3E45"/><rect x="24" y="8" width="72" height="224" rx="30" fill="#1C1F24" stroke="#4A4F57" stroke-width="2"/></svg>
       <div style="font-size:15px;font-weight:600;color:var(--amber)">In arrivo nella V2</div>
-      <div class="small">Pressione e temperatura arrivano dal modulo pneumatici BMW, che va letto con richieste specifiche.</div>
+      <div class="small">Prima vanno trovati i dati giusti nella tua auto.</div><button class="bbtn acc" data-go="bmw">RICERCA DATI BMW</button>
     </div>
     <div style="flex:1;display:flex;flex-direction:column;gap:12px">
       <div class="tile tyre" style="flex:1"><div class="lbl">ANTERIORE DX</div><div class="big">— <span class="u">bar</span></div></div>
@@ -250,7 +254,47 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
     <button class="btn sec" id="demoBtn">MODALITÀ DEMO</button>
     <button class="btn sec" id="resetMaxBtn">AZZERA MASSIMI</button>
     <button class="btn sec" data-go="log">REGISTRO OBD</button>
+    <button class="btn" data-go="bmw">RICERCA DATI BMW</button>
     <button class="btn sec" id="defaultsBtn">VALORI PREDEFINITI</button>
+  </div>
+</section>
+
+<!-- RICERCA DATI BMW -->
+<section class="screen" id="s-bmw">
+  <div class="top">
+    <button class="iconbtn" data-go="settings" aria-label="Indietro"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F4F5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl">RICERCA DATI BMW</div>
+    <div class="small" style="margin-left:auto">Solo lettura: non modifica niente nell'auto</div>
+  </div>
+  <div class="row" style="gap:12px">
+    <div style="width:330px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="bbtn" id="bFind">1 · CENTRALINE</button>
+        <button class="bbtn" id="bKnown">2 · VALORI NOTI</button>
+      </div>
+      <div class="lbl" style="margin-top:2px">3 · SCANSIONE</div>
+      <select id="bPreset" aria-label="Cosa scansionare"></select>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+        <input class="bin" id="bEcu" aria-label="Centralina (hex)" placeholder="ECU">
+        <input class="bin" id="bFrom" aria-label="Da (hex)" placeholder="da">
+        <input class="bin" id="bTo" aria-label="A (hex)" placeholder="a">
+      </div>
+      <input class="bin" id="bNote" aria-label="Nota" placeholder="Nota (es. pressioni iDrive 2.4 2.4 2.6 2.6)">
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px">
+        <button class="bbtn acc" id="bScan">AVVIA SCANSIONE</button>
+        <button class="bbtn" id="bStop">STOP</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:auto">
+        <button class="bbtn" id="bDiff">CONFRONTO</button>
+        <button class="bbtn" id="bAll">TUTTO</button>
+        <button class="bbtn" id="bClear">CANCELLA</button>
+      </div>
+    </div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+      <div style="height:8px;border-radius:4px;background:#1C1F24;overflow:hidden"><div id="bBar" style="height:100%;width:0;background:var(--accent)"></div></div>
+      <div class="small" id="bProg">Collega il vLinker con il motore acceso, poi parti dal passo 1.</div>
+      <textarea id="bOut" readonly></textarea>
+    </div>
   </div>
 </section>
 
@@ -281,7 +325,7 @@ let best=load('rd.best',{z100:null,m80:null});
 const D={rpm:null,speed:null,boost:null,map:null,baro:101,coolant:null,iat:null,throttle:null,load:null,volt:null,ambient:null,oil:null};
 const MAX={};
 const sup=new Set();          // PID supportati
-let mode='off';               // off | connecting | live | demo
+let mode='off',busy=false,proto='6';               // off | connecting | live | demo
 const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
 
 /* ---------- registro ---------- */
@@ -376,7 +420,7 @@ async function initElm(){
   addSup('00',r);addSup('20',await send('0120',2000));addSup('40',await send('0140',2000));
   const t=await send('010C1');if(!t||t.includes('?')||!t.includes('410C')){ELM.useCount=false;log('Uso richieste senza numero di risposte')}
   log('PID supportati: '+[...sup].sort().join(' '));
-  const proto=await send('ATDPN');log('Protocollo: '+proto);
+  const pr=await send('ATDPN');log('Protocollo: '+pr);const pm=pr&&pr.match(/([0-9A-C])\s*$/i);if(pm)proto=pm[1];
 }
 function addSup(base,r){if(!r)return;const s=r.replace(/\s/g,'');const i=s.indexOf('41'+base);if(i<0)return;const hex=s.substr(i+4,8);if(hex.length<8)return;const bits=parseInt(hex,16);for(let b=0;b<32;b++)if(bits&(1<<(31-b)))sup.add((parseInt(base,16)+b+1).toString(16).toUpperCase().padStart(2,'0'))}
 function bytes(r,pid){if(!r)return null;const s=r.replace(/\s/g,'').toUpperCase();const i=s.indexOf('41'+pid);if(i<0)return null;const h=s.slice(i+4);const out=[];for(let k=0;k+1<h.length&&out.length<4;k+=2){const v=parseInt(h.substr(k,2),16);if(isNaN(v))break;out.push(v)}return out.length?out:null}
@@ -392,14 +436,15 @@ const PIDS={
   '46':b=>{D.ambient=b[0]-40},
   '5C':b=>{D.oil=b[0]-40}
 };
-async function q(pid){if(sup.size&&!sup.has(pid))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b)PIDS[pid](b);else log('> 01'+pid+'   < '+r)}
+async function q(pid){if(busy||(sup.size&&!sup.has(pid)))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b)PIDS[pid](b);else log('> 01'+pid+'   < '+r)}
 async function poll(){
   let n=0;const slow=['05','0F','5C','46','33','04'];let si=0;
   while(mode==='live'){
+    if(busy){await sleep(100);continue}
     await q('0C');await q('0D');await q('0B');
     if(n%3===0)await q('11');
     if(n%8===0){await q(slow[si%slow.length]);si++}
-    if(n%40===0){const v=await send('ATRV',800,true);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
+    if(n%40===0&&!busy){const v=await send('ATRV',800,true);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
     n++;
   }
 }
@@ -470,6 +515,69 @@ $('#resetMaxBtn').addEventListener('click',()=>{Object.keys(MAX).forEach(k=>dele
 $('#copyLog').addEventListener('click',()=>{try{navigator.clipboard.writeText(LOG.join('\n'));toast('Registro copiato')}catch(e){}});
 $('#clearLog').addEventListener('click',()=>{LOG.length=0;$('#log').textContent=''});
 applySettings();
+
+
+/* ---------- ricerca dati BMW (V2) ---------- */
+let running=false,scanStop=false;
+const ECUN={0x10:'ZGW gateway',0x12:'DME motore',0x13:'DME 2',0x18:'EGS cambio',0x29:'DSC stabilità (probabile RDC gomme)',0x30:'EPS sterzo',0x40:'BDC carrozzeria',0x60:'KOMBI quadro',0x63:'HU infotainment'};
+const PRESETS=[['Motore · DME 12 · 4000–4FFF',0x12,0x4000,0x4FFF],['Motore · DME 12 · 5000–5FFF',0x12,0x5000,0x5FFF],['Cambio · EGS 18 · D000–DFFF',0x18,0xD000,0xDFFF],['Cambio · EGS 18 · 4000–4FFF',0x18,0x4000,0x4FFF],['Gomme · DSC 29 · D000–DFFF',0x29,0xD000,0xDFFF],['Gomme · DSC 29 · 4000–4FFF',0x29,0x4000,0x4FFF],['Personalizzata',null,null,null]];
+const KNOWN=[{n:'Olio cambio? EGS 18 · DA12 · x−48',ecu:0x18,did:0xDA12,f:b=>b[0]-48},{n:'Olio cambio? DME 12 · 4650 · x×0,75−48',ecu:0x12,did:0x4650,f:b=>b[0]*0.75-48}];
+let SCANS=load('rd.scans',[]),ECUS=load('rd.ecus',[]);
+const h2=n=>n.toString(16).toUpperCase().padStart(2,'0'),h4=n=>n.toString(16).toUpperCase().padStart(4,'0');
+const hexB=h=>{const o=[];for(let i=0;i+1<h.length;i+=2)o.push(parseInt(h.substr(i,2),16));return o};
+function out(t){const o=$('#bOut');o.value+=t+'\n';o.scrollTop=o.scrollHeight}
+function prog(p,t){$('#bBar').style.width=(Math.max(0,Math.min(1,p))*100).toFixed(1)+'%';$('#bProg').textContent=t}
+function parse62(r,did){if(!r)return null;const s=r.replace(/\s/g,'').toUpperCase();const i=s.indexOf('62'+h4(did));if(i<0)return null;
+  const pci=parseInt(s.substr(i-2,2),16);const len=(pci>=4&&pci<=7)?pci-3:8;return s.slice(i+6,i+6+len*2)}
+async function bmwBegin(){
+  if(mode!=='live'){toast('Prima collega il vLinker, con il motore acceso.');return false}
+  if(running)return false;running=true;busy=true;scanStop=false;prog(0,'Avvio…');await sleep(200);
+  for(const c of ['ATH1','ATSP'+(proto==='7'?'7':'6'),'ATSH6F1','ATCF600','ATCM700','ATFCSH6F1','ATFCSM1','ATAL','ATST19'])await send(c,1000);
+  const r=await send('ATCEA12');
+  if(!r||r.includes('?')){out('L\'adattatore non accetta l\'indirizzamento esteso BMW (ATCEA).');await bmwEnd();return false}
+  return true}
+async function setEcu(e){await send('ATCEA'+h2(e),800,true);await send('ATFCSD'+h2(e)+'300000',800,true)}
+async function bmwEnd(){for(const c of ['ATCEA','ATCRA','ATFCSM0','ATSH7DF','ATH0','ATST32','ATSP'+proto])await send(c,1000,true);busy=false;running=false}
+async function findEcus(){
+  if(!await bmwBegin())return;out('— Ricerca centraline (circa 30 secondi) —');ECUS=[];
+  for(let a=1;a<0x80&&!scanStop;a++){prog(a/127,'Centralina 0x'+h2(a)+' · trovate '+ECUS.length);await send('ATCEA'+h2(a),800,true);
+    const r=await send('3E00',500,true);const c=r?r.replace(/\s/g,'').toUpperCase():'';if(/7E00|7F3E/.test(c)){ECUS.push(a);out('0x'+h2(a)+'  '+(ECUN[a]||''))}}
+  save('rd.ecus',ECUS);out('Trovate '+ECUS.length+' centraline.');await bmwEnd();prog(1,'Fatto: '+ECUS.length+' centraline')}
+async function tryKnown(){
+  if(!await bmwBegin())return;out('— Valori indicati online (non confermati) —');
+  for(const k of KNOWN){await setEcu(k.ecu);const r=await send('22'+h4(k.did),1500,true);const d=parse62(r,k.did);
+    out(k.n+': '+(d?'grezzo '+d+' → '+(Math.round(k.f(hexB(d))*10)/10)+' °C':'nessun dato ('+(r||'—')+')'))}
+  out('Riferimento OBD: acqua '+fmt('x',D.coolant)+' °C, aria '+fmt('x',D.iat)+' °C');await bmwEnd();prog(1,'Fatto')}
+async function scan(){
+  const ecu=parseInt($('#bEcu').value,16),a=parseInt($('#bFrom').value,16),b=parseInt($('#bTo').value,16);
+  if(!(ecu>0&&ecu<256&&a>=0&&b<=0xFFFF&&b>=a)){toast('Controlla centralina e intervallo (in esadecimale, es. 12, 4000, 4FFF)');return}
+  const ref={coolant:D.coolant,iat:D.iat,ambient:D.ambient,oil:D.oil,speed:D.speed};
+  if(!await bmwBegin())return;await setEcu(ecu);
+  out('— Scansione 0x'+h2(ecu)+' '+h4(a)+'–'+h4(b)+' —');const t0=Date.now(),vals={};let silent=0,n=0;
+  for(let d=a;d<=b&&!scanStop;d++){const r=await send('22'+h4(d),700,true);n++;const v=parse62(r,d);
+    if(v!==null){vals[h4(d)]=v;silent=0}else if(r&&r.replace(/\s/g,'').toUpperCase().includes('7F22'))silent=0;else silent++;
+    if(silent>=40&&!Object.keys(vals).length&&n<=60){out('La centralina non risponde: scansione interrotta.');break}
+    if(n%16===0||d===b){const el=(Date.now()-t0)/1000,rem=el/n*(b-d);prog((d-a+1)/(b-a+1),h4(d)+' · trovati '+Object.keys(vals).length+' · mancano ~'+Math.max(1,Math.ceil(rem/60))+' min')}}
+  const sc={id:SCANS.length?SCANS[SCANS.length-1].id+1:1,t:new Date().toLocaleString('it-IT'),ecu,a,b,ref,note:$('#bNote').value.trim(),vals,stop:scanStop};
+  SCANS.push(sc);while(SCANS.length>12)SCANS.shift();save('rd.scans',SCANS);
+  out('Scansione #'+sc.id+' salvata: '+Object.keys(vals).length+' valori'+(scanStop?' (interrotta)':'')+'.');await bmwEnd();prog(1,'Fatto')}
+function hdr(s){const r=s.ref||{};return '#'+s.id+' '+s.t+' · ECU '+h2(s.ecu)+' '+h4(s.a)+'-'+h4(s.b)+' · acqua '+r.coolant+' aria '+r.iat+' est '+r.ambient+' olio '+r.oil+' vel '+r.speed+(s.note?' · nota: '+s.note:'')+' · valori '+Object.keys(s.vals).length}
+function diffText(){
+  const B=SCANS[SCANS.length-1];if(!B)return 'Nessuna scansione salvata.';
+  const A=[...SCANS].reverse().find(x=>x!==B&&x.ecu===B.ecu&&x.a===B.a&&x.b===B.b);
+  if(!A)return 'Serve una seconda scansione della stessa centralina e dello stesso intervallo.\n\n'+hdr(B)+'\n'+Object.entries(B.vals).map(([k,v])=>k+'='+v).join(' ');
+  const L=['CONFRONTO '+S.carName,'A '+hdr(A),'B '+hdr(B)];let same=0;
+  for(const k of Object.keys(B.vals)){if(A.vals[k]===undefined)continue;if(A.vals[k]!==B.vals[k])L.push(k+': '+A.vals[k]+' → '+B.vals[k]);else same++}
+  L.push('Invariati: '+same);return L.join('\n')}
+function allText(){return ['RACEDASH V2 · '+S.carName,'Centraline: '+(ECUS.length?ECUS.map(h2).join(' '):'—')].concat(SCANS.map(s=>hdr(s)+'\n'+Object.entries(s.vals).map(([k,v])=>k+'='+v).join(' '))).join('\n\n')}
+function share(t){const o=$('#bOut');o.value=t;o.focus();o.select();try{navigator.clipboard.writeText(t).then(()=>toast('Copiato: incollalo nella chat con Claude'),()=>toast('Testo selezionato: tieni premuto e scegli Copia'))}catch(e){toast('Testo selezionato: tieni premuto e scegli Copia')}}
+(function(){const p=$('#bPreset');PRESETS.forEach((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=x[0];p.appendChild(o)});
+  const apply=()=>{const x=PRESETS[p.value];if(x[1]!==null){$('#bEcu').value=h2(x[1]);$('#bFrom').value=h4(x[2]);$('#bTo').value=h4(x[3])}};p.addEventListener('change',apply);apply()})();
+const guard=f=>()=>{if(running){toast('Attendi la fine dell\'operazione in corso');return}f().catch(e=>{out('Errore: '+errMsg(e));bmwEnd()})};
+$('#bFind').addEventListener('click',guard(findEcus));$('#bKnown').addEventListener('click',guard(tryKnown));$('#bScan').addEventListener('click',guard(scan));
+$('#bStop').addEventListener('click',()=>{scanStop=true});
+$('#bDiff').addEventListener('click',()=>share(diffText()));$('#bAll').addEventListener('click',()=>share(allText()));
+$('#bClear').addEventListener('click',()=>{if(running)return;SCANS=[];save('rd.scans',SCANS);$('#bOut').value='';toast('Scansioni cancellate')});
 
 /* ---------- disegno ---------- */
 const FMT={boost:v=>v.toFixed(2),volt:v=>v.toFixed(1)};
