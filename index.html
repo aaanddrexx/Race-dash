@@ -301,46 +301,69 @@ const leds=$('#leds');for(let i=0;i<15;i++)leds.appendChild(document.createEleme
 const LEDC=i=>i<6?'#2BD96B':i<10?'#FFC21A':'#FF3B30';
 
 /* ---------- ELM327 su Bluetooth LE ---------- */
-const SERVICES=[0xfff0,0xffe0,0x18f0,0xffb0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000ae30-0000-1000-8000-00805f9b34fb'];
+const U16=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+const SERVICES=[0xfff0,0xffe0,0x18f0,0xffb0,0xae30].map(U16).concat(['e7810a71-73ae-499d-8c15-faa9aef0c3f2']);
+const errMsg=e=>{if(e===undefined||e===null)return 'errore sconosciuto';if(typeof e==='string')return e;const m=[e.name,e.message].filter(Boolean).join(': ');if(m)return m;try{const j=JSON.stringify(e);if(j&&j!=='{}')return j}catch(x){}return String(e)};
+const isCancel=e=>/cancel|annull|user|chooser|abort/i.test(errMsg(e));
 const ELM={dev:null,rx:null,tx:null,buf:'',pending:null,queue:Promise.resolve(),useCount:true};
 const dec=new TextDecoder(),enc=new TextEncoder();
 function onData(ev){ELM.buf+=dec.decode(ev.target.value);if(ELM.pending&&ELM.buf.includes('>')){const i=ELM.buf.indexOf('>');const out=ELM.buf.slice(0,i);ELM.buf=ELM.buf.slice(i+1);const p=ELM.pending;ELM.pending=null;clearTimeout(p.t);p.res(out)}}
-function send(cmd,timeout=1500){
+function send(cmd,timeout=1500,quiet=false){
   const job=ELM.queue.then(()=>new Promise(async(res)=>{
     if(!ELM.tx){res(null);return}
     ELM.buf='';
     const t=setTimeout(()=>{ELM.pending=null;log('! timeout '+cmd);res(null)},timeout);
-    ELM.pending={res:r=>{const c=r.replace(/\r|\n/g,' ').replace(/\s+/g,' ').trim();log('> '+cmd+'   < '+c);res(c)},t};
+    ELM.pending={res:r=>{const c=r.replace(/\r|\n/g,' ').replace(/\s+/g,' ').trim();if(!quiet)log('> '+cmd+'   < '+c);res(c)},t};
     try{const data=enc.encode(cmd+'\r');
       for(let i=0;i<data.length;i+=20){const ch=data.slice(i,i+20);
         if(ELM.tx.properties.writeWithoutResponse&&ELM.tx.writeValueWithoutResponse)await ELM.tx.writeValueWithoutResponse(ch);else await ELM.tx.writeValue(ch)}
-    }catch(e){clearTimeout(t);ELM.pending=null;log('! errore scrittura '+e.message);res(null)}
+    }catch(e){clearTimeout(t);ELM.pending=null;log('! errore scrittura '+errMsg(e));res(null)}
   }));
   ELM.queue=job.catch(()=>{});return job;
 }
 async function pickDevice(){
-  const opt={optionalServices:SERVICES};
-  try{return await navigator.bluetooth.requestDevice(Object.assign({filters:[{namePrefix:'vLinker'},{namePrefix:'IOS-Vlink'},{namePrefix:'VLINK'},{namePrefix:'OBD'},{services:[0xfff0]},{services:[0xffe0]}]},opt))}
-  catch(e){if(e.name==='NotFoundError'&&!/cancel/i.test(e.message)){return await navigator.bluetooth.requestDevice(Object.assign({acceptAllDevices:true},opt))}throw e}
+  const tries=[
+    ['nome vLinker',{filters:[{namePrefix:'vLinker'},{namePrefix:'IOS-Vlink'},{namePrefix:'VLINK'}],optionalServices:SERVICES}],
+    ['tutti i dispositivi',{acceptAllDevices:true,optionalServices:SERVICES}],
+    ['tutti, senza servizi',{acceptAllDevices:true}]
+  ];
+  let last;
+  for(const [name,opt] of tries){
+    const t0=Date.now();
+    try{log('Scelta dispositivo ('+name+')…');return await navigator.bluetooth.requestDevice(opt)}
+    catch(e){last=e;const ms=Date.now()-t0;log('! scelta dispositivo ('+name+'): '+errMsg(e)+' dopo '+ms+' ms');
+      // se la finestra è stata mostrata e chiusa dall'utente, non riprovare
+      if(ms>1500&&isCancel(e))throw e;
+      if(ms>1500&&!/notfound|no device/i.test(errMsg(e)))throw e}
+  }
+  throw last;
+}
+async function getServices(srv){
+  try{const all=await srv.getPrimaryServices();if(all&&all.length)return all}catch(e){log('! elenco servizi: '+errMsg(e))}
+  const out=[];for(const u of SERVICES){try{out.push(await srv.getPrimaryService(u))}catch(e){}}return out;
 }
 async function connect(){
   if(!navigator.bluetooth){toast('Qui il Bluetooth non è disponibile: apri la pagina in Bluefy. Per vederla girare usa Impostazioni › Modalità demo.',6000);return}
+  let phase='scelta dispositivo';
   try{
-    setMode('connecting');
-    if(!ELM.dev){ELM.dev=await pickDevice();ELM.dev.addEventListener('gattserverdisconnected',onDisc)}
+    setMode('connecting');log('Browser: '+navigator.userAgent);
+    if(!ELM.dev){ELM.dev=await pickDevice();try{ELM.dev.addEventListener('gattserverdisconnected',onDisc)}catch(e){}}
     log('Dispositivo: '+(ELM.dev.name||'senza nome'));
-    const srv=await ELM.dev.gatt.connect();
-    const services=await srv.getPrimaryServices();
+    phase='collegamento Bluetooth';const srv=await ELM.dev.gatt.connect();
+    phase='lettura servizi';const services=await getServices(srv);
     let rx=null,tx=null;
-    for(const s of services){let chars=[];try{chars=await s.getCharacteristics()}catch(e){continue}
+    for(const s of services){let chars=[];try{chars=await s.getCharacteristics()}catch(e){log('! caratteristiche '+s.uuid+': '+errMsg(e));continue}
       const n=chars.find(c=>c.properties.notify||c.properties.indicate),w=chars.find(c=>c.properties.write||c.properties.writeWithoutResponse);
       log('Servizio '+s.uuid+': '+chars.map(c=>c.uuid.slice(4,8)+'['+(c.properties.notify?'N':'')+(c.properties.write?'W':'')+(c.properties.writeWithoutResponse?'w':'')+']').join(' '));
       if(n&&w&&!rx){rx=n;tx=w}}
-    if(!rx)throw new Error('canale seriale non trovato (vedi registro)');
-    ELM.rx=rx;ELM.tx=tx;rx.addEventListener('characteristicvaluechanged',onData);await rx.startNotifications();
-    await initElm();
+    if(!rx)throw new Error('canale seriale non trovato');
+    phase='avvio notifiche';ELM.rx=rx;ELM.tx=tx;rx.addEventListener('characteristicvaluechanged',onData);await rx.startNotifications();
+    phase='dialogo con l\'auto';await initElm();
     setMode('live');wake();motionPerm();poll();
-  }catch(e){log('! '+e.message);if(!/cancel/i.test(e.message+e.name))toast('Collegamento non riuscito: '+e.message,5000);setMode('off')}
+  }catch(e){const m=errMsg(e);log('! fase "'+phase+'": '+m);
+    if(phase==='scelta dispositivo')ELM.dev=null;
+    if(!(phase==='scelta dispositivo'&&isCancel(e)))toast('Non riuscito ('+phase+'): '+m+'. Dettagli in ⚙️ › Registro OBD.',7000);
+    setMode('off')}
 }
 function onDisc(){log('Adattatore scollegato');if(mode==='live'){setMode('connecting');toast('Collegamento perso, riprovo…');setTimeout(()=>{if(mode==='connecting')connect()},1500)}}
 function disconnect(){mode='off';try{ELM.dev&&ELM.dev.gatt.connected&&ELM.dev.gatt.disconnect()}catch(e){}ELM.tx=null;setMode('off')}
@@ -369,14 +392,14 @@ const PIDS={
   '46':b=>{D.ambient=b[0]-40},
   '5C':b=>{D.oil=b[0]-40}
 };
-async function q(pid){if(sup.size&&!sup.has(pid))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000);const b=bytes(r,pid);if(b)PIDS[pid](b)}
+async function q(pid){if(sup.size&&!sup.has(pid))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b)PIDS[pid](b);else log('> 01'+pid+'   < '+r)}
 async function poll(){
   let n=0;const slow=['05','0F','5C','46','33','04'];let si=0;
   while(mode==='live'){
     await q('0C');await q('0D');await q('0B');
     if(n%3===0)await q('11');
     if(n%8===0){await q(slow[si%slow.length]);si++}
-    if(n%40===0){const v=await send('ATRV',800);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
+    if(n%40===0){const v=await send('ATRV',800,true);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
     n++;
   }
 }
