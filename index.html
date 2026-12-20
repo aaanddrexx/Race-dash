@@ -596,7 +596,7 @@ const FIELDS=[['carName','Nome auto','text'],['ledStart','Luci cambio: accension
   ['oilAlarm','Allarme olio motore (°C)'],['goilAlarm','Allarme olio cambio (°C)'],['coolantAlarm','Allarme acqua (°C)'],['iatAlarm','Allarme aria aspirata (°C)'],
   ['voltLow','Allarme batteria sotto (V)'],['tyreF','Gomme ant. riferimento (bar)'],['tyreR','Gomme post. riferimento (bar)'],['tyreTol','Gomme: tolleranza (bar)'],
   ['gearRatios','Rapporti cambio (1ª → ultima)','text'],['gearCoef','Taratura marce (giri per km/h)'],['bmwEvery','Lettura valori BMW ogni (s)']];
-const TOGGLES=[['shiftFlash','Schermo rosso al cambio marcia',[[true,'Sì'],[false,'No']]],['autoConnect','Collega all\'apertura',[[true,'Sì'],[false,'No']]],
+const TOGGLES=[['shiftFlash','Schermo rosso in zona rossa',[[true,'Sì'],[false,'No']]],['autoConnect','Collega all\'apertura',[[true,'Sì'],[false,'No']]],
   ['hud','Modalità head-up',[['off','Spenta'],['v','Specchio verticale'],['h','Specchio orizzontale']]],
   ['fastLights','Show luci veloce (senza conferme)',[[false,'No'],[true,'Sì']]]];
 function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
@@ -1480,7 +1480,8 @@ function mergeValues(){const act=new Set(mapActive()),demo=mode==='demo';const p
 const DASH=new Set(['track','temps','tyres','perf','laps']);
 function frame(ts){
   mergeValues();
-  {const sp=shiftPoint();const on=S.shiftFlash&&(mode==='live'||mode==='demo')&&DASH.has(cur)&&D.rpm!==null&&D.rpm>=sp.rpm;$('#stage').classList.toggle('shiftflash',on)}
+  {// schermo rosso solo in zona rossa (stesso valore dell'arco rosso del contagiri)
+   const on=S.shiftFlash&&(mode==='live'||mode==='demo')&&DASH.has(cur)&&D.rpm!==null&&D.rpm>=S.redline;$('#stage').classList.toggle('shiftflash',on)}
   for(const k of ['boost','oil','goil','coolant','iat','rpm','speed'])if(D[k]!==null&&D[k]!==undefined&&(MAX[k]===undefined||D[k]>MAX[k]))MAX[k]=D[k];
   const scr=$('#s-'+cur);
   scr.querySelectorAll('[data-v]').forEach(e=>{const t=fmt(e.dataset.v,D[e.dataset.v]);if(e.textContent!==t)e.textContent=t});
