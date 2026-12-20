@@ -115,7 +115,11 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
 #modal .body{font-size:14px;line-height:1.5;color:#C9CED3;overflow-y:auto}
 #modal .btns{display:flex;gap:10px;justify-content:flex-end}
 #stage.hud-v{transform-origin:center}
-@media (prefers-reduced-motion:reduce){.leds.flash i{animation:none}.bar b{transition:none}}
+/* cambio marcia: tutto lo sfondo lampeggia di rosso (2,5 volte al secondo, sotto la soglia di 3 lampi/s) */
+#stage.shiftflash{animation:shiftbg .4s steps(1) infinite}
+@keyframes shiftbg{0%{background:#C8102E}50%{background:#0A0B0D}}
+#stage.shiftflash .top,#stage.shiftflash .top *:not(.badge),#stage.shiftflash .center .lbl,#stage.shiftflash .center .u,#stage.shiftflash .legend{color:#fff!important}
+@media (prefers-reduced-motion:reduce){.leds.flash i{animation:none}.bar b{transition:none}#stage.shiftflash{animation:none;background:#C8102E}}
 </style>
 </head>
 <body>
@@ -586,13 +590,13 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
 const DEFAULTS={carName:'BMW 320i · B48',ledStart:4000,shiftRpm:6000,coldShift:4500,rpmMax:7000,redline:6500,
   oilAlarm:130,goilAlarm:120,coolantAlarm:115,iatAlarm:55,voltLow:12.0,tyreF:2.4,tyreR:2.7,tyreTol:0.2,
   gearRatios:'5.25 3.36 2.172 1.72 1.316 1 0.822 0.64',gearCoef:23.4,bmwEvery:3,
-  mass:1600,cda:0.52,autoConnect:true,hud:'off',fastLights:false};
+  mass:1600,cda:0.52,autoConnect:true,hud:'off',fastLights:false,shiftFlash:true};
 const FIELDS=[['carName','Nome auto','text'],['ledStart','Luci cambio: accensione (giri)'],['shiftRpm','Luci cambio: cambia a (giri)'],
   ['coldShift','A motore freddo: cambia a (giri)'],['rpmMax','Fondo scala giri'],['redline','Zona rossa da (giri)'],
   ['oilAlarm','Allarme olio motore (°C)'],['goilAlarm','Allarme olio cambio (°C)'],['coolantAlarm','Allarme acqua (°C)'],['iatAlarm','Allarme aria aspirata (°C)'],
   ['voltLow','Allarme batteria sotto (V)'],['tyreF','Gomme ant. riferimento (bar)'],['tyreR','Gomme post. riferimento (bar)'],['tyreTol','Gomme: tolleranza (bar)'],
   ['gearRatios','Rapporti cambio (1ª → ultima)','text'],['gearCoef','Taratura marce (giri per km/h)'],['bmwEvery','Lettura valori BMW ogni (s)']];
-const TOGGLES=[['autoConnect','Collega all\'apertura',[[true,'Sì'],[false,'No']]],
+const TOGGLES=[['shiftFlash','Schermo rosso al cambio marcia',[[true,'Sì'],[false,'No']]],['autoConnect','Collega all\'apertura',[[true,'Sì'],[false,'No']]],
   ['hud','Modalità head-up',[['off','Spenta'],['v','Specchio verticale'],['h','Specchio orizzontale']]],
   ['fastLights','Show luci veloce (senza conferme)',[[false,'No'],[true,'Sì']]]];
 function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
@@ -1473,8 +1477,10 @@ const hist=[];let lastHist=0;
 function mergeValues(){const act=new Set(mapActive()),demo=mode==='demo';const pick=k=>(demo||act.has(k))&&BMWV[k]!==undefined?BMWV[k]:null;
   D.oil=pick('oil')??D.oilStd;D.goil=pick('goil');['pFL','pFR','pRL','pRR','tFL','tFR','tRL','tRR'].forEach(k=>D[k]=pick(k));
   const gx2=pick('gearX');D.gear=gx2!==null&&gx2>0&&gx2<10?Math.round(gx2):gCalc}
+const DASH=new Set(['track','temps','tyres','perf','laps']);
 function frame(ts){
   mergeValues();
+  {const sp=shiftPoint();const on=S.shiftFlash&&(mode==='live'||mode==='demo')&&DASH.has(cur)&&D.rpm!==null&&D.rpm>=sp.rpm;$('#stage').classList.toggle('shiftflash',on)}
   for(const k of ['boost','oil','goil','coolant','iat','rpm','speed'])if(D[k]!==null&&D[k]!==undefined&&(MAX[k]===undefined||D[k]>MAX[k]))MAX[k]=D[k];
   const scr=$('#s-'+cur);
   scr.querySelectorAll('[data-v]').forEach(e=>{const t=fmt(e.dataset.v,D[e.dataset.v]);if(e.textContent!==t)e.textContent=t});
