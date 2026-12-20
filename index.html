@@ -697,8 +697,9 @@ async function connect(auto=false){
   let phase='scelta dispositivo';
   try{
     setMode('connecting');
-    if(!ELM.dev){ELM.dev=await knownDevice();if(ELM.dev)log('Ricollego il dispositivo già usato: '+(ELM.dev.name||''))}
-    if(!ELM.dev){if(auto){setMode('off');return}log('Browser: '+navigator.userAgent);ELM.dev=await pickDevice()}
+    // all'apertura prova il dispositivo già usato; toccando il pulsante si apre sempre l'elenco
+    if(!ELM.dev&&auto){ELM.dev=await knownDevice();if(!ELM.dev){setMode('off');return}log('Ricollego il dispositivo già usato: '+(ELM.dev.name||''))}
+    if(!ELM.dev){log('Browser: '+navigator.userAgent);ELM.dev=await pickDevice()}
     try{ELM.dev.removeEventListener&&ELM.dev.removeEventListener('gattserverdisconnected',onDisc);ELM.dev.addEventListener('gattserverdisconnected',onDisc)}catch(e){}
     log('Dispositivo: '+(ELM.dev.name||'senza nome'));
     phase='collegamento Bluetooth';const srv=await withTimeout(ELM.dev.gatt.connect(),auto?8000:15000,'collegamento');
@@ -713,9 +714,10 @@ async function connect(auto=false){
     phase='dialogo con l\'auto';await initElm();
     save('rd.devName',ELM.dev.name||null);
     setMode('live');wake();motionPerm();poll();
-  }catch(e){const m=errMsg(e);log('! fase "'+phase+'": '+m);
-    if(phase==='scelta dispositivo'||auto)ELM.dev=null;ELM.tx=null;
-    if(!auto&&!(phase==='scelta dispositivo'&&isCancel(e)))toast('Non riuscito ('+phase+'): '+m+'. Dettagli in ⚙️ › Registro OBD.',7000);
+  }catch(e){let m=errMsg(e);if(/^\d+$/.test(m))m='errore Bluetooth '+m+' (adattatore non raggiungibile)';log('! fase "'+phase+'": '+m);
+    try{ELM.dev&&ELM.dev.gatt&&ELM.dev.gatt.connected&&ELM.dev.gatt.disconnect()}catch(x){}
+    ELM.dev=null;ELM.tx=null; // al prossimo tocco si riparte dall'elenco dei dispositivi
+    if(!auto&&!(phase==='scelta dispositivo'&&isCancel(e)))toast(phase==='collegamento Bluetooth'?'L\'adattatore non risponde. Controlla che il quadro sia acceso e che BimmerCode/BimmerLink siano chiusi, poi tocca di nuovo.':'Non riuscito ('+phase+'): '+m+'. Dettagli in ⚙️ › Registro OBD.',7000);
     setMode('off')}
 }
 function onDisc(){log('Adattatore scollegato');ELM.tx=null;lightsLost();owner=null;busy=false;bmwState=false;curEcu=null;
