@@ -645,11 +645,12 @@ const SAFE=[
   /^3E00$/,                      // UDS: tester present
   /^10(01|03)$/,                 // UDS: sessione normale / estesa
   /^19020C$/,                    // UDS: leggi memoria errori
-  /^2FE3B503[0-9A-F]{2}0[01]$/,  // UDS: luce temporanea accesa/spenta (BDC)
-  /^2FE3B500[0-9A-F]{2}(00)?$/   // UDS: restituisci il controllo della luce
 ];
+// luci (BDC 0xE3B5): solo le uscite dell'elenco LIGHTS, mai 0xFE (tutte le uscite)
+function lightCmdOk(c){const m=c.match(/^2FE3B5(03)?([0-9A-F]{2})(0[01])$/);if(m&&LIGHT_CODES.has(m[2]))return true;
+  const r=c.match(/^2FE3B500([0-9A-F]{2})(00)?$/);return !!(r&&LIGHT_CODES.has(r[1]))}
 const SAFE_CLEAR=[/^04$/,/^14FFFFFF$/];
-function allowed(cmd){const c=cmd.toUpperCase().replace(/\s/g,'');if(/^AT/.test(c))return true;if(/^2F/.test(c)&&!(typeof LS!=='undefined'&&LS.session&&owner==='lights'))return false;if(SAFE.some(r=>r.test(c)))return true;if(allowClear&&SAFE_CLEAR.some(r=>r.test(c)))return true;return false}
+function allowed(cmd){const c=cmd.toUpperCase().replace(/\s/g,'');if(/^AT/.test(c))return true;if(/^2F/.test(c))return !!(typeof LS!=='undefined'&&LS.session&&owner==='lights'&&lightCmdOk(c));if(SAFE.some(r=>r.test(c)))return true;if(allowClear&&SAFE_CLEAR.some(r=>r.test(c)))return true;return false}
 
 /* ---------- ELM327 su Bluetooth LE ---------- */
 const BT=()=>navigator.bluetooth||navigator.beacio||navigator.webble||null;
@@ -741,13 +742,17 @@ async function initElm(){
   let r=await send('0100',8000);
   if(!r||!r.includes('4100')){r=await send('0100',8000)}
   if(!r||!r.includes('4100'))throw new Error('l\'auto non risponde: accendi il quadro o il motore');
-  sup.clear();addSup('00',r);addSup('20',await send('0120',2000));addSup('40',await send('0140',2000));
+  sup.clear();noData=0;lastRedetect=Date.now();addSup('00',r);addSup('20',await send('0120',2000));addSup('40',await send('0140',2000));
   const t=await send('010C1');ELM.useCount=!!(t&&!t.includes('?')&&t.includes('410C'));if(!ELM.useCount)log('Uso richieste senza numero di risposte');
   log('PID supportati: '+[...sup].sort().join(' '));
   const pr=await send('ATDPN');log('Protocollo: '+pr);const pm=pr&&pr.match(/([0-9A-C])\s*$/i);if(pm)proto=pm[1].toUpperCase();
   bmwState=false;curEcu=null;
 }
-function addSup(base,r){if(!r)return;const s=r.replace(/\s/g,'');const i=s.indexOf('41'+base);if(i<0)return;const hex=s.substr(i+4,8);if(hex.length<8)return;const bits=parseInt(hex,16);for(let b=0;b<32;b++)if(bits&(1<<(31-b)))sup.add((parseInt(base,16)+b+1).toString(16).toUpperCase().padStart(2,'0'))}
+function addSup(base,r){if(!r)return;const s=r.replace(/\s/g,'').toUpperCase();let i=s.indexOf('41'+base);
+  while(i>=0){const hex=s.substr(i+4,8);if(hex.length===8&&/^[0-9A-F]{8}$/.test(hex)){const bits=parseInt(hex,16);for(let b=0;b<32;b++)if(bits&(1<<(31-b)))sup.add((parseInt(base,16)+b+1).toString(16).toUpperCase().padStart(2,'0'))}i=s.indexOf('41'+base,i+4)}}
+async function redetect(){const before=sup.size;addSup('00',await send('0100',2500,true));addSup('20',await send('0120',2000,true));addSup('40',await send('0140',2000,true));
+  if(sup.size!==before)log('PID supportati aggiornati: '+[...sup].sort().join(' '));if(!ELM.useCount){const t=await send('010C1',1000,true);if(t&&t.includes('410C')){ELM.useCount=true;log('Richieste veloci attive')}}}
+let noData=0,lastRedetect=0,lastNoDataToast=0;
 function bytes(r,pid){if(!r)return null;const s=r.replace(/\s/g,'').toUpperCase();const i=s.indexOf('41'+pid);if(i<0)return null;const h=s.slice(i+4);const out=[];for(let k=0;k+1<h.length&&out.length<4;k+=2){const v=parseInt(h.substr(k,2),16);if(isNaN(v))break;out.push(v)}return out.length?out:null}
 const PIDS={
   '0C':b=>{D.rpm=Math.round((b[0]*256+b[1])/4)},
@@ -761,12 +766,15 @@ const PIDS={
   '46':b=>{D.ambient=b[0]-40},
   '5C':b=>{D.oilStd=b[0]-40}
 };
-async function q(pid){if(busy||(sup.size&&!sup.has(pid)))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b)PIDS[pid](b);else log('> 01'+pid+'   < '+r)}
+async function q(pid){if(busy||(sup.size&&!sup.has(pid)))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b){if(noData>=8)needRedetect=true;noData=0;PIDS[pid](b)}else{noData++;if(noData<=6||noData%50===0)log('> 01'+pid+'   < '+r)}}
+let needRedetect=false;
 let lastBmwRead=0;
 async function poll(){
   let n=0;const slow=['05','0F','5C','46','33','04'];let si=0;
   while(mode==='live'){
     if(busy){await sleep(100);continue}
+    if(needRedetect||(noData>=8&&Date.now()-lastRedetect>5000)||Date.now()-lastRedetect>20000){needRedetect=false;lastRedetect=Date.now();await redetect()}
+    if(noData>=12&&Date.now()-lastNoDataToast>30000){lastNoDataToast=Date.now();toast('L\'auto non manda dati: accendi il quadro (Start senza premere il freno) o il motore.',6000)}
     await q('0C');await q('0D');await q('0B');
     if(n%3===0)await q('11');
     if(n%8===0){await q(slow[si%slow.length]);si++}
@@ -1165,6 +1173,10 @@ const LIGHTS=[
   ['FRA_H_L',0x20,'Freccia post. SX'],['FRA_H_R',0x21,'Freccia post. DX'],['NSL_L',0x1C,'Retronebbia SX'],['NSL_R',0x1D,'Retronebbia DX'],
   ['RFS_L',0x1E,'Retromarcia SX'],['RFS_R',0x1F,'Retromarcia DX'],['KZL',0x22,'Luce targa']];
 const LK={};LIGHTS.forEach(l=>LK[l[0]]=l);
+const LIGHT_CODES=new Set(LIGHTS.map(l=>h2(l[1])));
+// formato del comando: 'iocp' = 2F E3B5 03 uscita azione (standard UDS); 'plain' = 2F E3B5 uscita azione (come i job BMW senza parametro)
+let LFMT=load('rd.lightFmt','iocp');
+const lcmd=(el,on,fmt)=>'2FE3B5'+((fmt||LFMT)==='iocp'?'03':'')+el+(on?'01':'00');
 let LV=load('rd.lightsOk',{}); // esito visto dall'utente: true = funziona, false = non funziona
 const G={FL:['TFL_L','NSW_L','FRA_V_L','FL_L','AL_L','POL_L'],FR:['TFL_R','NSW_R','FRA_V_R','FL_R','AL_R','POL_R'],
   RL:['SL_L','SL_2_L','BL_L','FRA_H_L'],RR:['SL_R','SL_2_R','BL_R','FRA_H_R'],IL:['FRA_V_L','FRA_Z_L','FRA_H_L'],IR:['FRA_V_R','FRA_Z_R','FRA_H_R'],
@@ -1195,7 +1207,8 @@ async function lightsBegin(noFast){
   if(v!==null&&v<12.5){const go2=await modal('Batteria bassa','La tensione è <b>'+v.toFixed(1)+' V</b>, sotto 12,5 V. Accendi il motore o collega un mantenitore di carica prima di continuare.',[['Annulla',false,'sec'],['Continua comunque',true,'red']]);if(!go2){release('lights');setLs('Non attivo');return false}}
   await bmwOn('32');
   if(LS.bdc===null){setLs('Cerco la centralina delle luci…');
-    for(const a of [0x40,0x10]){const x=await uds(a,'22E3B9',2000);if(x.ok&&x.d.length>10){LS.bdc=a;break}log('Luci, centralina 0x'+h2(a)+': '+nrcTxt(x))}
+    for(let tr=0;tr<2&&LS.bdc===null;tr++)for(const a of [0x40,0x10]){const x=await uds(a,'22E3B9',2500);if(x.ok&&x.d.length>10){LS.bdc=a;break}
+      log('Luci, centralina 0x'+h2(a)+' (tentativo '+(tr+1)+'): '+nrcTxt(x)+' · '+String(x.raw||'').slice(0,80));await sleep(300)}
     if(LS.bdc===null){await bmwOff();release('lights');setLs('Centralina luci non trovata');
       await modal('Centralina luci non trovata','La centralina della carrozzeria non ha risposto alla lettura di prova (0xE3B9). I codici presi dalla documentazione della G05 potrebbero non valere per la tua auto, quindi lo show non è stato avviato. Manda a Claude il registro OBD (Impostazioni › Registro OBD).',[['OK',true]]);return false}}
   const s=await uds(LS.bdc,'1003',2000);
@@ -1205,14 +1218,19 @@ async function lightsBegin(noFast){
   if(S.fastLights&&!noFast){await send('ATR0',800,true);LS.fast=true}
   setLs('Attivo · centralina 0x'+h2(LS.bdc));updateChips();return true;
 }
+async function sendLight(key,on,quiet=true){const el=h2(LK[key][1]);let cmd=lcmd(el,on);let x=parseUds(await send(cmd,1200,quiet),cmd);
+  if(!x.ok&&x.nrc===0x13){const alt=LFMT==='iocp'?'plain':'iocp';const c2=lcmd(el,on,alt);const y=parseUds(await send(c2,1200,quiet),c2);
+    log('Luce: formato '+LFMT+' rifiutato (lunghezza), provo '+alt+': '+(y.ok?'accettato':nrcTxt(y)));if(y.ok){LFMT=alt;save('rd.lightFmt',LFMT)}x=y;cmd=c2}
+  if(!x.ok)log('Luce '+LK[key][2]+' ('+cmd+'): '+nrcTxt(x)+' · '+String(x.raw||'').slice(0,60));return x}
 async function setLight(key,on){const l=LK[key];if(!l||!LS.session||LS.stopReq)return false;if(LS.state[key]===on)return true;
-  const cmd='2FE3B503'+h2(l[1])+(on?'01':'00');LS.forced.add(key);LS.state[key]=on;
-  if(LS.fast){await send(cmd,300,true);return true}
-  const x=parseUds(await send(cmd,1000,true),cmd);if(!x.ok)log('Luce '+l[2]+': '+nrcTxt(x));return x.ok}
+  LS.forced.add(key);LS.state[key]=on;
+  if(LS.fast){await send(lcmd(h2(l[1]),on),300,true);return true}
+  return (await sendLight(key,on)).ok}
 async function releaseAll(){
   if(LS.fast){await send('ATR1',800,true);LS.fast=false}
-  for(const key of LS.forced){const el=h2(LK[key][1]);await send('2FE3B503'+el+'00',800,true);
-    const x=parseUds(await send('2FE3B500'+el,800,true),'2FE3B500');if(!x.ok&&x.nrc===0x13)await send('2FE3B500'+el+'00',800,true)}
+  for(const key of LS.forced){const el=h2(LK[key][1]);await send(lcmd(el,false),800,true);
+    if(LFMT==='iocp'){const x=parseUds(await send('2FE3B500'+el,800,true),'2FE3B500');if(!x.ok&&x.nrc===0x13)await send('2FE3B500'+el+'00',800,true)}}
+  // in ogni caso la chiusura della sessione (10 01) restituisce tutte le uscite alla centralina
   LS.forced=new Set();LS.state={};
 }
 let ending=null;
@@ -1237,7 +1255,8 @@ $('#ltRun').addEventListener('click',async()=>{if(LS.playing)return;$('#ltRes').
   const key=$('#ltSel').value,l=LK[key];if(LS.session)await lightsEnd();
   if(!await lightsBegin(true))return;
   ltRes('Centralina luci: 0x'+h2(LS.bdc)+' ✓');ltRes('Sessione diagnostica: aperta ✓');
-  const cmd='2FE3B503'+h2(l[1])+'01';LS.forced.add(key);LS.state[key]=true;const x=parseUds(await send(cmd,1500),cmd);
+  LS.forced.add(key);LS.state[key]=true;const f0=LFMT;const x=await sendLight(key,true,false);
+  if(LFMT!==f0)ltRes('Formato del comando adattato alla tua centralina ✓');
   ltRes('Accendi "'+esc(l[2])+'": '+(x.ok?'accettato ✓':'<span style="color:#FF6B63">'+esc(nrcTxt(x))+'</span>'));
   await sleep(800);await tpSend();
   const st=await uds(LS.bdc,'22E3B9',1500);if(st.ok&&st.d.length>3+l[1])ltRes('La centralina dice: uscita '+(st.d[3+l[1]]?'<b>accesa</b>':'spenta'));
