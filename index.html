@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -14,7 +14,8 @@
 <style>
 :root{--accent:#C8FF2E;--bg:#0A0B0D;--tile:#14161A;--line:#1F2228;--muted:#9AA0A6;--text:#F2F4F5;--red:#FF3B30;--amber:#FFB020;--blue:#2E7BD9;--green:#2BD96B}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;color:var(--text);-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;color:var(--text);-webkit-user-select:none;user-select:none}
+#safe{position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);pointer-events:none;visibility:hidden}
 #stage{position:absolute;left:50%;top:50%;width:844px;height:390px;transform-origin:center center;background:var(--bg);overflow:hidden}
 .screen{position:absolute;inset:0;padding:16px 20px;display:none;flex-direction:column;gap:12px}
 .screen.on{display:flex}
@@ -137,6 +138,7 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
 </style>
 </head>
 <body>
+<div id="safe"></div>
 <div id="rotate">Ruota il telefono in orizzontale</div>
 <div id="stage">
 <div id="rec">● REC <span id="recT">00:00</span></div>
@@ -657,9 +659,14 @@ let cur='menu';const leaveHooks={},enterHooks={};
 function go(id){if(id===cur)return;const prev=cur;if(leaveHooks[prev])leaveHooks[prev](id);cur=id;
   $$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));if(enterHooks[id])enterHooks[id](prev)}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
-function fit(){const sc=Math.min(innerWidth/844,innerHeight/390);const m=S.hud==='v'?' scaleY(-1)':S.hud==='h'?' scaleX(-1)':'';
-  $('#stage').style.transform=`translate(-50%,-50%) scale(${sc})${m}`}
-addEventListener('resize',fit);
+function fit(){const st=$('#stage'),r=$('#safe').getBoundingClientRect();
+  const W=r.width||innerWidth,H=r.height||innerHeight,sc=Math.min(W/844,H/390);
+  // riempie tutto lo schermo: allarga (o allunga) la schermata invece di lasciare bande ai lati
+  const sw=Math.min(Math.max(844,W/sc),1120),sh=Math.min(Math.max(390,H/sc),560);
+  st.style.width=sw+'px';st.style.height=sh+'px';st.style.left=(r.left+W/2)+'px';st.style.top=(r.top+H/2)+'px';
+  const m=S.hud==='v'?' scaleY(-1)':S.hud==='h'?' scaleX(-1)':'';
+  st.style.transform=`translate(-50%,-50%) scale(${sc})${m}`;if(typeof onFit==='function')onFit()}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));
 enterHooks.log=()=>{$('#log').textContent=LOG.join('\n')};
 
 /* ---------- filtro di sicurezza dei comandi ----------
@@ -1673,7 +1680,7 @@ function frame(ts){
     $('#lapLast').textContent=LAP.laps.length?fmtLap(LAP.laps[LAP.laps.length-1].t):'—';$('#lapBest').textContent=fmtLap(LAP.best);$('#lapN').textContent=LAP.start!==null?LAP.n:'—';
     if(ts-(frame.mapT||0)>1000){frame.mapT=ts;const f=finishPt();const paths=[];if(LAP.bestPath&&LAP.bestPath.length>1)paths.push({pts:LAP.bestPath,color:'#4A4F57',w:5});if(LAP.path.length>1)paths.push({pts:LAP.path,w:3});
       const dots=[];if(f)dots.push([0,0,'#FFFFFF',4]);if(p&&f){const [x,y]=xy(f,p.lat,p.lon);dots.push([x,y,'#C8FF2E',5])}
-      drawMap($('#lapMap'),300,170,paths,{dots,empty:f?'Il percorso compare dal primo passaggio sul traguardo':'Segna il traguardo per iniziare'});
+      drawMap($('#lapMap'),300,170,paths,{dots,empty:f?'Il percorso compare al primo giro':'Segna il traguardo per iniziare'});
       $('#lapList').innerHTML=LAP.laps.length?LAP.laps.slice().reverse().map(l=>`Giro ${l.n}: <b style="color:${l.t===LAP.best?'var(--accent)':'#F2F4F5'}">${fmtLap(l.t)}</b>`).join('<br>'):(f?'Passa sul traguardo per iniziare.':'Nessun traguardo: in rettilineo tocca "Segna traguardo qui".')}}
   if(cur==='bmwmap'&&ts-(frame.mvT||0)>1000){frame.mvT=ts;$$('[data-mv]').forEach(e=>{const v=BMWV[e.dataset.mv];e.textContent=v===undefined||v===null?'—':(Math.round(v*100)/100)+' '+e.dataset.u})}
   // registrazione
