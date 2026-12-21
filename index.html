@@ -395,9 +395,10 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
   <div class="row" style="gap:12px">
     <div class="panel" style="width:230px;gap:7px">
       <div class="lbl">1 · TEST DI FATTIBILITÀ</div>
-      <div class="small">Accende una luce per 2 s, poi restituisce il controllo. Fallo per primo.</div>
-      <select class="in" id="ltSel" aria-label="Luce da provare"></select>
-      <button class="btn" id="ltRun">PROVA 2 SECONDI</button>
+      <div style="display:grid;grid-template-columns:1fr 84px;gap:6px"><select class="in" id="ltSel" aria-label="Luce da provare"></select><button class="btn sec" id="ltRun" style="font-size:12px;padding:0">PROVA 2 s</button></div>
+      <div class="lbl" style="margin-top:2px">PROVA GUIDATA: UNA LUCE ALLA VOLTA</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn" id="gFront" style="font-size:12px;padding:0">ANTERIORE</button><button class="btn" id="gRear" style="font-size:12px;padding:0">POSTERIORE</button></div>
+      <div id="ltNow" style="font-size:15px;font-weight:700;line-height:1.25;color:#F2F4F5"></div>
       <div class="small scroll" id="ltRes" style="flex:1"></div>
       <div id="ltAsk" style="display:none;grid-template-columns:1fr 1fr;gap:6px">
         <button class="btn sec" id="ltYes" style="font-size:12px">SI È ACCESA</button>
@@ -1224,7 +1225,7 @@ const PRESETS=[
 const LS={bdc:null,session:false,forced:new Set(),state:{},tp:null,lastTp:0,playing:false,stopReq:false,accepted:false,fast:false,speed:1,loop:true,music:false,testKey:null};
 let running=false; // operazioni lunghe della ricerca BMW
 function setLs(t){$('#lsState').textContent=t}
-async function tpSend(){LS.lastTp=Date.now();await send('3E00',800,true)}
+async function tpSend(){if(ELM.raw||LS.op)return;LS.lastTp=Date.now();await send('3E00',800,true)}
 let beginning=null;
 function lightsBegin(noFast){if(LS.session)return Promise.resolve(true);if(beginning)return beginning;beginning=lightsBegin0(noFast).finally(()=>{beginning=null});return beginning}
 async function lightsBegin0(noFast){
@@ -1264,14 +1265,15 @@ async function sendMask(el,on,mask,quiet){
 // un comando luce alla volta (il formato in due frame non può essere interrotto da un altro comando)
 let lightQ=Promise.resolve();
 function sendLight(key,on,quiet=true){const p=lightQ.then(()=>sendLight0(key,on,quiet));lightQ=p.catch(()=>{});return p}
-async function sendLight0(key,on,quiet){const el=h2(LK[key][1]);let x;
+async function sendLight0(key,on,quiet){LS.op=true;try{return await sendLight1(key,on,quiet)}finally{LS.op=false;LS.lastTp=Date.now()}}
+async function sendLight1(key,on,quiet){const el=h2(LK[key][1]);let x;
   if(LFMT==='mask'){x=await sendMask(el,on,'C0',quiet)}
   else{const cmd=lcmd(el,on);x=parseUds(await send(cmd,1200,quiet),cmd);
     if(!x.ok&&x.nrc===0x13){log('Luce: comando da 6 byte rifiutato (lunghezza), provo con la maschera dei parametri (7 byte)');
       let y=await sendMask(el,on,'C0',quiet);if(!y.ok&&y.nrc===0x31)y=await sendMask(el,on,'FF',quiet);
       log('Luce con maschera: '+(y.ok?'accettato ✓':nrcTxt(y)+' · '+String(y.raw||'').slice(0,60)));if(y.ok){LFMT='mask';save('rd.lightFmt',LFMT)}x=y}}
   if(!x.ok)log('Luce '+LK[key][2]+': '+nrcTxt(x)+' · '+String(x.raw||'').slice(0,60));return x}
-async function setLight(key,on){const l=LK[key];if(!l||!LS.session||LS.stopReq)return false;if(LS.state[key]===on)return true;
+async function setLight(key,on){const l=LK[key];if(l&&LS.session&&!LS.playing&&LS.state[key]!==on)log('Luce '+l[2]+': '+(on?'accendi':'spegni'));if(!l||!LS.session||LS.stopReq)return false;if(LS.state[key]===on)return true;
   LS.forced.add(key);LS.state[key]=on;
   if(LS.fast&&LFMT==='iocp'){await send(lcmd(h2(l[1]),on),300,true);return true}
   return (await sendLight(key,on)).ok}
@@ -1285,23 +1287,23 @@ async function releaseAll(){
 }
 let ending=null;
 function lightsEnd(){if(ending)return ending;ending=(async()=>{try{
-  LS.stopReq=true;
+  LS.stopReq=true;if(GUIDED&&GUIDED.wait)GUIDED.wait('stop');
   if(!LS.session){updateChips();return}
-  clearInterval(LS.tp);LS.tp=null;setLs('Restituisco il controllo…');
+  clearInterval(LS.tp);LS.tp=null;setLs('Restituisco il controllo…');log('Show luci: STOP, restituisco il controllo alle luci');
   while(LS.playing)await sleep(30);
   await releaseAll();await send('1001',1000,true);
-  LS.session=false;await bmwOff();release('lights');setLs('Non attivo · controllo restituito alla centralina');updateChips();
+  LS.session=false;await bmwOff();release('lights');setLs('Non attivo · controllo restituito alla centralina');log('Show luci: sessione chiusa, luci di nuovo normali');updateChips();
 }finally{ending=null}})();return ending}
 function lightsLost(){if(LS.session){clearInterval(LS.tp);LS.tp=null;LS.session=false;LS.playing=false;LS.fast=false;LS.stopReq=true;bmwState=false;curEcu=null;owner=null;busy=false;
   setLs('Collegamento perso: la centralina riprende il controllo da sola entro pochi secondi');updateChips()}}
 $('#stopBtn').addEventListener('click',()=>{lightsEnd()});
 leaveHooks.lights=()=>{lightsEnd()};
 addEventListener('pagehide',()=>{if(LS.session)lightsEnd()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&LS.session)lightsEnd()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){log('App in secondo piano (schermo bloccato o altra app)');if(LS.session)lightsEnd()}});
 
 /* test di fattibilità */
-function ltRes(t){const el=$('#ltRes');el.innerHTML+=t+'<br>';el.scrollTop=el.scrollHeight}
-$('#ltRun').addEventListener('click',async()=>{if(LS.playing||LS.testing)return;LS.testing=true;try{$('#ltRes').innerHTML='';$('#ltAsk').style.display='none';
+function ltRes(t){const el=$('#ltRes');el.innerHTML+=t+'<br>';el.scrollTop=el.scrollHeight;log('Test luce: '+t.replace(/<[^>]+>/g,''))}
+$('#ltRun').addEventListener('click',async()=>{if(LS.playing||LS.testing||GUIDED)return;LS.testing=true;$('#ltNow').textContent='';try{$('#ltRes').innerHTML='';$('#ltAsk').style.display='none';
   const key=$('#ltSel').value,l=LK[key];if(LS.session)await lightsEnd();
   if(!await lightsBegin(true))return;
   ltRes('Centralina luci: 0x'+h2(LS.bdc)+' ✓');ltRes('Sessione diagnostica: aperta ✓');
@@ -1309,12 +1311,36 @@ $('#ltRun').addEventListener('click',async()=>{if(LS.playing||LS.testing)return;
   if(LFMT!==f0)ltRes('Formato del comando adattato alla tua centralina ✓');
   ltRes('Accendi "'+esc(l[2])+'": '+(x.ok?'accettato ✓':'<span style="color:#FF6B63">'+esc(nrcTxt(x))+'</span>'));
   await sleep(800);await tpSend();
-  const st=await uds(LS.bdc,'22E3B9',1500);if(st.ok&&st.d.length>3+l[1])ltRes('La centralina dice: uscita '+(st.d[3+l[1]]?'<b>accesa</b>':'spenta'));
+  const st=await uds(LS.bdc,'22E3B9',2500);if(st.ok&&st.d.length>3+l[1])ltRes('La centralina dice: uscita '+(st.d[3+l[1]]?'<b>accesa</b>':'spenta'));
+  else ltRes('Stato dell\'uscita non leggibile ('+(st.ok?'risposta di '+st.d.length+' byte':nrcTxt(st))+')');
   await sleep(900);await lightsEnd();ltRes('Luce spenta e controllo restituito ✓');
   if(x.ok){LS.testKey=key;$('#ltAsk').style.display='grid';ltRes('<b>Hai visto la luce accendersi?</b>')}
   else ltRes('Il comando non è stato accettato: mandami il registro OBD.')}finally{LS.testing=false}});
-$('#ltYes').addEventListener('click',()=>{if(LS.testKey){LV[LS.testKey]=true;save('rd.lightsOk',LV);ltRes('Segnata come funzionante ✓');updateChips()}$('#ltAsk').style.display='none'});
-$('#ltNo').addEventListener('click',()=>{if(LS.testKey){LV[LS.testKey]=false;save('rd.lightsOk',LV);ltRes('Segnata come non funzionante: le sequenze la salteranno');updateChips()}$('#ltAsk').style.display='none'});
+$('#ltYes').addEventListener('click',()=>{if(GUIDED&&GUIDED.wait){GUIDED.wait('yes');return}if(LS.testKey){LV[LS.testKey]=true;save('rd.lightsOk',LV);ltRes('Segnata come funzionante ✓');updateChips()}$('#ltAsk').style.display='none'});
+$('#ltNo').addEventListener('click',()=>{if(GUIDED&&GUIDED.wait){GUIDED.wait('no');return}if(LS.testKey){LV[LS.testKey]=false;save('rd.lightsOk',LV);ltRes('Segnata come non funzionante: le sequenze la salteranno');updateChips()}$('#ltAsk').style.display='none'});
+
+/* prova guidata: accende una luce alla volta e aspetta la tua risposta */
+const ZONES={front:['NSW_L','NSW_R','FRA_V_L','FRA_V_R','FRA_Z_L','FRA_Z_R','TFL_L','TFL_R','POL_L','POL_R','AL_L','AL_R','FL_L','FL_R'],
+  rear:['SL_L','SL_R','SL_2_L','SL_2_R','BL_L','BL_R','BL_M','FRA_H_L','FRA_H_R','NSL_L','NSL_R','RFS_L','RFS_R','KZL']};
+let GUIDED=null;
+function askGuided(){$('#ltAsk').style.display='grid';return new Promise(res=>{GUIDED.wait=a=>{GUIDED.wait=null;$('#ltAsk').style.display='none';res(a)}})}
+async function guided(zone){
+  if(LS.playing||LS.testing||GUIDED)return;const keys=ZONES[zone],name=zone==='front'?'anteriore':'posteriore';
+  $('#ltRes').innerHTML='';$('#ltNow').textContent='';LS.testing=true;GUIDED={ok:[],ko:[],wait:null};
+  try{if(LS.session)await lightsEnd();if(!await lightsBegin(true))return;LS.stopReq=false;
+    ltRes('Prova guidata '+name+': '+keys.length+' luci. Rispondi per ognuna.');
+    for(let i=0;i<keys.length&&LS.session&&!LS.stopReq;i++){const k=keys[i],l=LK[k];
+      $('#ltNow').innerHTML=(i+1)+'/'+keys.length+' · '+esc(l[2])+'<br><span class="small">Si è accesa?</span>';
+      const ok=await setLight(k,true);updateChips();
+      if(!ok){ltRes(esc(l[2])+': rifiutata dalla centralina');LV[k]=false;GUIDED.ko.push(k);continue}
+      const ans=await askGuided();if(LS.session&&!LS.stopReq)await setLight(k,false);
+      if(ans==='stop')break;LV[k]=ans==='yes';save('rd.lightsOk',LV);(ans==='yes'?GUIDED.ok:GUIDED.ko).push(k);
+      ltRes(esc(l[2])+': '+(ans==='yes'?'<b style="color:#5BE38D">funziona</b>':'non funziona'));updateChips()}
+    const nm=a=>a.map(k=>LK[k][2]).join(', ')||'nessuna';
+    $('#ltNow').innerHTML='Fine prova '+name;ltRes('<b>Funzionano:</b> '+esc(nm(GUIDED.ok)));ltRes('<b>Non funzionano:</b> '+esc(nm(GUIDED.ko)));
+  }finally{const g=GUIDED;GUIDED=null;if(g&&g.wait)g.wait('stop');$('#ltAsk').style.display='none';try{if(LS.session)await lightsEnd()}finally{LS.testing=false;updateChips()}}
+}
+$('#gFront').addEventListener('click',()=>guided('front'));$('#gRear').addEventListener('click',()=>guided('rear'));
 
 /* singole luci */
 function chipHtml(l,on,extra){const k=l[0];const cls=(on?' on':'')+(LV[k]===true?' ok':'')+(LV[k]===false?' ko':'');return `<button class="chip${cls}" ${extra}="${k}">${esc(l[2])}</button>`}
