@@ -377,8 +377,10 @@ pre#log{flex:1;margin:0;overflow:auto;background:#050607;border-radius:10px;padd
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
         <div><span class="lbl">POTENZA STIMATA ALLA RUOTA</span><div style="font-size:34px;font-weight:700"><span id="dyPeak">—</span><span class="u"> CV</span> <span class="u" id="dyPeakRpm"></span></div></div>
         <div style="text-align:right"><span class="lbl">COPPIA STIMATA</span><div style="font-size:22px;font-weight:700"><span id="dyTq">—</span><span class="u"> Nm</span></div></div>
+        <div style="text-align:right"><span class="lbl" style="color:#FF9A5C">CARBURAZIONE MEDIA</span><div style="font-size:22px;font-weight:700"><span id="dyAfr">—</span><span class="u"> AFR</span></div><div class="small" id="dyLam" style="line-height:1.2"></div></div>
       </div>
       <svg id="dyChart" viewBox="0 0 520 200" preserveAspectRatio="none" style="width:100%;flex:1;min-height:0;background:#0E1013;border-radius:8px" aria-label="Curva di potenza"></svg>
+      <div class="small"><span style="color:#C8FF2E">━</span> potenza · <span style="color:#FF7A1A">━</span> carburazione misurata · <span style="color:#2EC5FF">╌</span> richiesta dalla centralina</div>
       <div class="small" id="dyRuns">Nessuna prova salvata.</div>
     </div>
   </div>
@@ -609,7 +611,7 @@ let rpmSeen=load('rd.rpmSeen',0);   // giri massimi mai letti dall'auto
 let best=load('rd.best',{z100:null,m80:null});
 
 /* ---------- dati ---------- */
-const D={gear:null,rpm:null,speed:null,boost:null,map:null,baro:101,coolant:null,iat:null,throttle:null,load:null,volt:null,ambient:null,oil:null,oilStd:null,goil:null,
+const D={lam:null,lamCmd:null,gear:null,rpm:null,speed:null,boost:null,map:null,baro:101,coolant:null,iat:null,throttle:null,load:null,volt:null,ambient:null,oil:null,oilStd:null,goil:null,
   pFL:null,pFR:null,pRL:null,pRR:null,tFL:null,tFR:null,tRL:null,tRR:null};
 const MAX={};
 const sup=new Set();
@@ -790,7 +792,9 @@ const PIDS={
   '04':b=>{D.load=Math.round(b[0]*100/255)},
   '33':b=>{D.baro=b[0]},
   '46':b=>{D.ambient=b[0]-40},
-  '5C':b=>{D.oilStd=b[0]-40}
+  '5C':b=>{D.oilStd=b[0]-40},
+  '34':b=>{if(b.length>=2)D.lam=(b[0]*256+b[1])*2/65536},   // lambda misurato (sonda a monte)
+  '44':b=>{if(b.length>=2)D.lamCmd=(b[0]*256+b[1])*2/65536}  // lambda richiesto dalla centralina
 };
 async function q(pid){if(busy||(sup.size&&!sup.has(pid)))return;const r=await send('01'+pid+(ELM.useCount?'1':''),1000,true);const b=bytes(r,pid);if(b){if(noData>=8)needRedetect=true;noData=0;PIDS[pid](b)}else{noData++;if(noData<=6||noData%50===0)log('> 01'+pid+'   < '+r)}}
 let needRedetect=false;
@@ -801,8 +805,10 @@ async function poll(){
     if(busy){await sleep(100);continue}
     if(needRedetect||(noData>=8&&Date.now()-lastRedetect>5000)||Date.now()-lastRedetect>20000){needRedetect=false;lastRedetect=Date.now();await redetect()}
     if(noData>=12&&Date.now()-lastNoDataToast>30000){lastNoDataToast=Date.now();toast('L\'auto non manda dati: accendi il quadro (Start senza premere il freno) o il motore.',6000)}
+    if(DY.armed){await q('0C');await q('0D');await q('34');if(n%2===0){await q('11');await q('44')}else await q('0B');n++;continue}
     await q('0C');await q('0D');await q('0B');
     if(n%3===0)await q('11');
+    if(n%4===1)await q('34');
     if(n%8===0){await q(slow[si%slow.length]);si++}
     if(n%40===0&&!busy){const v=await send('ATRV',800,true);const m=v&&v.match(/(\d+(\.\d+)?)\s*V/i);if(m)D.volt=parseFloat(m[1])}
     if(!busy&&mapActive().length&&Date.now()-lastBmwRead>S.bmwEvery*1000){lastBmwRead=Date.now();try{await readMapped(false)}catch(e){log('! valori BMW: '+errMsg(e))}}
@@ -931,6 +937,7 @@ function demoStep(){demoT+=0.1;const ph=demoT%24;let thr=ph<9?95:ph<12?0:ph<20?6
   const sp=D.speed??0;const tgt=thr>50?Math.min(200,sp+(thr/100)*3.2):Math.max(30,sp-2.5);const v=Math.round(sp+(tgt-sp)*0.5);
   const R=ratios(),C=curC();let gear=1;while(gear<R.length&&C*R[gear-1]*v>(thr>50?6300:2600))gear++;
   D.rpm=Math.max(800,Math.min(6900,Math.round(C*R[gear-1]*v)));D.throttle=thr;D.load=thr;onSpeed(v);gCalc=gear;
+  D.lam=thr>50?0.86-(D.rpm/7000)*0.06:1.0;D.lamCmd=thr>50?0.84-(D.rpm/7000)*0.06:1.0;
   D.boost=thr>50?Math.min(1.12,(D.rpm-1500)/3000):-0.6;D.map=D.boost*100+101;
   D.coolant=Math.min(92,(D.coolant??20)+0.08);D.oilStd=Math.min(108,(D.oilStd??18)+0.05);D.iat=31;D.ambient=8;D.volt=14.2;
   BMWV.goil=Math.min(85,(BMWV.goil??20)+0.04);['FL','FR','RL','RR'].forEach((w,i)=>{BMWV['p'+w]=(i<2?2.4:2.7)+Math.sin(demoT/40+i)*0.05-(w==='RR'?0.5:0);BMWV['t'+w]=24+i+Math.min(10,demoT/20)});
@@ -1023,14 +1030,14 @@ function drawMap(svg,W,H,paths,marks){
 }
 
 /* ---------- registrazione della sessione ---------- */
-const COLS=['t','rpm','speed','gear','boost','thr','cool','iat','oil','goil','volt','lat','lon','gspd','glat','glon','lap'];
+const COLS=['t','rpm','speed','gear','boost','thr','cool','iat','oil','goil','volt','lat','lon','gspd','glat','glon','lap','lam'];
 const CH=[['speed','Velocità','km/h','#C8FF2E'],['rpm','Giri','giri/min','#2EC5FF'],['gear','Marcia','','#FFFFFF'],['boost','Turbo','bar','#FF7A1A'],['thr','Farfalla','%','#B98CFF'],
-  ['cool','Acqua','°C','#5BE38D'],['oil','Olio','°C','#FFC21A'],['goil','Olio cambio','°C','#FF6B9E'],['glat','G laterale','g','#7DB3F5'],['glon','G longit.','g','#F2F4F5'],['volt','Batteria','V','#9AA0A6']];
+  ['cool','Acqua','°C','#5BE38D'],['oil','Olio','°C','#FFC21A'],['goil','Olio cambio','°C','#FF6B9E'],['lam','Lambda','λ','#FFD166'],['glat','G laterale','g','#7DB3F5'],['glon','G longit.','g','#F2F4F5'],['volt','Batteria','V','#9AA0A6']];
 const REC={on:false,t0:0,rows:[],timer:null};
 const rnd=(v,d)=>v===null||v===undefined||isNaN(v)?null:Math.round(v*10**d)/10**d;
 function recRow(){mergeValues();const p=GPS.last&&(Date.now()-GPS.last.t<3000)?GPS.last:null;
   REC.rows.push([rnd((Date.now()-REC.t0)/1000,1),D.rpm,D.speed,D.gear,rnd(D.boost,2),D.throttle,D.coolant,D.iat,rnd(D.oil,0),rnd(D.goil,0),rnd(D.volt,1),
-    p?rnd(p.lat,6):null,p?rnd(p.lon,6):null,p&&p.spd!=null?rnd(p.spd*3.6,0):null,rnd(gl,2),rnd(gx,2),LAP.start!==null?LAP.n:null]);
+    p?rnd(p.lat,6):null,p?rnd(p.lon,6):null,p&&p.spd!=null?rnd(p.spd*3.6,0):null,rnd(gl,2),rnd(gx,2),LAP.start!==null?LAP.n:null,rnd(D.lam,3)]);
   if(REC.rows.length>=18000)recStop()}
 function recStart(){if(REC.on)return;REC.on=true;REC.t0=Date.now();REC.rows=[];REC.timer=setInterval(recRow,200);gpsUpdate();wake();toast('Registrazione avviata')}
 function recStop(){if(!REC.on)return;REC.on=false;clearInterval(REC.timer);gpsUpdate();
@@ -1071,7 +1078,7 @@ function renderSV(){const s=SV.s;if(!s)return;
   let html='';
   // giri: linee verticali
   const li=colIdx('lap');let lastLap=null;rows.forEach(r=>{if(r[li]!==null&&r[li]!==lastLap){if(lastLap!==null){const x=(r[ti]/T*W).toFixed(1);html+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#2A2E35" stroke-dasharray="3 3"/>`}lastLap=r[li]}});
-  for(const [k,n,u,c] of CH){if(!SV.sel.has(k))continue;const ci=colIdx(k);let mn=Infinity,mx=-Infinity;rows.forEach(r=>{const v=r[ci];if(v!==null){mn=Math.min(mn,v);mx=Math.max(mx,v)}});
+  for(const [k,n,u,c] of CH){if(!SV.sel.has(k))continue;const ci=colIdx(k);if(ci<0)continue;let mn=Infinity,mx=-Infinity;rows.forEach(r=>{const v=r[ci];if(v!==null){mn=Math.min(mn,v);mx=Math.max(mx,v)}});
     if(mn===Infinity)continue;if(mx===mn){mx+=1;mn-=1}let pts='';for(let i=0;i<N;i+=step){const v=rows[i][ci];if(v===null)continue;pts+=(rows[i][ti]/T*W).toFixed(1)+','+(H-6-(v-mn)/(mx-mn)*(H-12)).toFixed(1)+' '}
     html+=`<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}
   if(SV.cursor!==null){const x=(rows[SV.cursor][ti]/T*W).toFixed(1);html+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"/>`}
@@ -1082,7 +1089,7 @@ function renderSV(){const s=SV.s;if(!s)return;
     const dots=[];if(SV.cursor!==null&&rows[SV.cursor][la]!==null){const [x,y]=xy(f,rows[SV.cursor][la],rows[SV.cursor][lo]);dots.push([x,y,'#fff',5])}
     drawMap($('#svMap'),230,140,[{pts,w:3}],{dots})}else drawMap($('#svMap'),230,140,[],{empty:'Nessun dato GPS'});
   $('#svLaps').innerHTML=(s.laps&&s.laps.length?s.laps.map(l=>`Giro ${l.n}: <b style="color:${l.t===s.best?'var(--accent)':'#F2F4F5'}">${fmtLap(l.t)}</b>`).join('<br>'):'Nessun giro cronometrato')+'<br><br>Durata '+fmtDur(s.dur)+' · '+N+' campioni';
-  if(SV.cursor!==null){const r=rows[SV.cursor];$('#svCursor').textContent='t '+fmtDur(r[ti])+' · '+CH.filter(c=>SV.sel.has(c[0])).map(([k,n,u])=>{const v=r[colIdx(k)];return n+' '+(v===null?'—':v)+(u?' '+u:'')}).join(' · ')}
+  if(SV.cursor!==null){const r=rows[SV.cursor];$('#svCursor').textContent='t '+fmtDur(r[ti])+' · '+CH.filter(c=>SV.sel.has(c[0])&&colIdx(c[0])>=0).map(([k,n,u])=>{const v=r[colIdx(k)];return n+' '+(v===null?'—':v)+(u?' '+u:'')}).join(' · ')}
 }
 $('#svChans').addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;const k=b.dataset.ch;SV.sel.has(k)?SV.sel.delete(k):SV.sel.add(k);renderSV()});
 function svPointer(e){const s=SV.s;if(!s)return;const r=$('#svChart').getBoundingClientRect();let fx=(e.clientX-r.left)/r.width;if(S.hud==='h')fx=1-fx;fx=Math.max(0,Math.min(1,fx));
@@ -1103,7 +1110,7 @@ function dyState(t){$('#dyState').textContent=t}
 function dynoSample(now,v){
   if(!DY.armed)return;const r=D.rpm,thr=D.throttle;
   if(!DY.on){if(thr!==null&&thr>=60&&r>1200&&v>5){DY.on=true;DY.s=[];DY.maxRpm=0;dyState('Misura in corso… accelera a fondo fino al limitatore')}else return}
-  if(r!==null){DY.s.push([now/1000,v/3.6,r]);DY.maxRpm=Math.max(DY.maxRpm,r)}
+  if(r!==null){DY.s.push([now/1000,v/3.6,r,D.lam,D.lamCmd,D.boost]);DY.maxRpm=Math.max(DY.maxRpm,r)}
   if((thr!==null&&thr<45)||(r!==null&&r<DY.maxRpm-500)||r>=gaugeMax()-50){DY.armed=false;DY.on=false;dynoCompute()}
 }
 function polyfit(xs,ys,deg){const n=deg+1,A=Array.from({length:n},()=>Array(n+1).fill(0));
@@ -1116,23 +1123,31 @@ function dynoCompute(){
   const t0=s[0][0],ts=s.map(x=>x[0]-t0),vs=s.map(x=>x[1]);const c=polyfit(ts,vs,3);
   const m=+S.mass||1600,cda=+S.cda||0.52;const pts=[];
   for(let i=0;i<s.length;i++){const t=ts[i],v=c[0]+c[1]*t+c[2]*t*t+c[3]*t**3,a=c[1]+2*c[2]*t+3*c[3]*t*t;
-    const P=(m*a+0.5*1.2*cda*v*v+0.012*m*9.81)*v;const rpm=s[i][2];if(rpm>0&&P>0)pts.push([rpm,P/735.5,P/(rpm*2*Math.PI/60)])}
+    const P=(m*a+0.5*1.2*cda*v*v+0.012*m*9.81)*v;const rpm=s[i][2];if(rpm>0&&P>0)pts.push([rpm,P/735.5,P/(rpm*2*Math.PI/60),s[i][3],s[i][4]])}
   if(pts.length<5){dyState('Dati insufficienti: riprova.');return}
   pts.sort((a,b)=>a[0]-b[0]);const pk=pts.reduce((a,b)=>b[1]>a[1]?b:a),tq=pts.reduce((a,b)=>b[2]>a[2]?b:a);
-  const run={date:new Date().toLocaleString('it-IT'),peak:Math.round(pk[1]),rpm:Math.round(pk[0]/50)*50,tq:Math.round(tq[2]),gear:D.gear,curve:pts.filter((_,i)=>i%Math.max(1,Math.floor(pts.length/60))===0).map(p=>[Math.round(p[0]),Math.round(p[1]*10)/10])};
+  const run={date:new Date().toLocaleString('it-IT'),peak:Math.round(pk[1]),rpm:Math.round(pk[0]/50)*50,tq:Math.round(tq[2]),gear:D.gear,curve:pts.filter((_,i)=>i%Math.max(1,Math.floor(pts.length/60))===0).map(p=>[Math.round(p[0]),Math.round(p[1]*10)/10,p[3]==null?null:Math.round(p[3]*1000)/1000,p[4]==null?null:Math.round(p[4]*1000)/1000])};
+  const lams=pts.map(p=>p[3]).filter(x=>x!=null&&x>0.5&&x<1.5);if(lams.length){run.lamMin=Math.min(...lams);run.lamAvg=lams.reduce((a,b)=>a+b)/lams.length}
   DY.runs.push(run);while(DY.runs.length>6)DY.runs.shift();save('rd.dyno',DY.runs);
   dyState('Fatto. Ripeti 2–3 volte nelle stesse condizioni e guarda la media.');renderDyno();
 }
 function renderDyno(){
   $('#dyMass').value=S.mass;$('#dyCda').value=S.cda;
   const runs=DY.runs,last=runs[runs.length-1];
+  $('#dyAfr').textContent=last&&last.lamAvg?(last.lamAvg*14.7).toFixed(1).replace('.',','):'—';$('#dyLam').textContent=last&&last.lamAvg?'λ '+last.lamAvg.toFixed(2).replace('.',',')+' · min '+last.lamMin.toFixed(2).replace('.',','):'';
   $('#dyPeak').textContent=last?last.peak:'—';$('#dyPeakRpm').textContent=last?('a '+last.rpm+' giri'):'';$('#dyTq').textContent=last?last.tq:'—';
   $('#dyRuns').innerHTML=runs.length?runs.slice().reverse().map((r,i)=>`${i===0?'<b style="color:#F2F4F5">':''}${esc(r.date)}: ${r.peak} CV a ${r.rpm} giri${r.gear?' ('+r.gear+'ª)':''}${i===0?'</b>':''}`).join(' · '):'Nessuna prova salvata.';
   const W=520,H=200,all=runs.flatMap(r=>r.curve);let html='';
   if(all.length){const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),y1=Math.max(...all.map(p=>p[1]))*1.1;
     for(let r=1000;r<=8000;r+=1000){if(r<x0||r>x1)continue;const x=((r-x0)/(x1-x0||1)*(W-40)+30).toFixed(1);html+=`<line x1="${x}" y1="0" x2="${x}" y2="${H-16}" stroke="#1F2228"/><text x="${x}" y="${H-3}" fill="#9AA0A6" font-size="10" text-anchor="middle">${r}</text>`}
     runs.forEach((r,i)=>{const isLast=i===runs.length-1;html+=`<polyline points="${r.curve.map(p=>(((p[0]-x0)/(x1-x0||1))*(W-40)+30).toFixed(1)+','+(H-20-p[1]/y1*(H-30)).toFixed(1)).join(' ')}" fill="none" stroke="${isLast?'#C8FF2E':'#4A4F57'}" stroke-width="${isLast?2.5:1.5}" vector-effect="non-scaling-stroke"/>`});
-    html+=`<text x="4" y="12" fill="#9AA0A6" font-size="10">${Math.round(y1)} CV</text>`}
+    html+=`<text x="4" y="12" fill="#9AA0A6" font-size="10">${Math.round(y1)} CV</text>`;
+    // carburazione (AFR = lambda × 14,7) sull'asse destro, scala 10–16
+    if(last&&last.curve.some(p=>p[2]!=null)){const X=p=>(((p[0]-x0)/(x1-x0||1))*(W-40)+30).toFixed(1),Y=a=>(H-20-(Math.max(10,Math.min(16,a))-10)/6*(H-30)).toFixed(1);
+      const ln=(k,col,dash)=>{const q=last.curve.filter(p=>p[k]!=null);if(q.length>1)html+=`<polyline points="${q.map(p=>X(p)+','+Y(p[k]*14.7)).join(' ')}" fill="none" stroke="${col}" stroke-width="2" ${dash?'stroke-dasharray="5 4"':''} vector-effect="non-scaling-stroke"/>`};
+      ln(3,'#2EC5FF',true);ln(2,'#FF7A1A',false);
+      [10,12,14.7].forEach(a=>html+=`<text x="${W-4}" y="${Number(Y(a))+3}" fill="#FF9A5C" font-size="9" text-anchor="end">${String(a).replace('.',',')}</text>`);
+      html+=`<text x="${W-4}" y="12" fill="#FF9A5C" font-size="10" text-anchor="end">AFR</text>`}}
   else html=`<text x="${W/2}" y="${H/2}" fill="#9AA0A6" font-size="12" text-anchor="middle">La curva comparirà qui dopo la prima prova</text>`;
   $('#dyChart').innerHTML=html;
 }
